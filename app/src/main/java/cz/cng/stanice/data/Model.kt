@@ -113,9 +113,14 @@ fun merge(a: AppData, b: AppData): AppData {
         .groupBy { it.id }
         .map { (_, versions) -> versions.maxBy { it.updatedAt } }
         .sortedWith(compareBy({ it.startedAt }, { it.id }))
+    val (newer, older) = if (b.settings.updatedAt > a.settings.updatedAt) b.settings to a.settings else a.settings to b.settings
     return AppData(
         version = maxOf(a.version, b.version),
-        settings = if (b.settings.updatedAt > a.settings.updatedAt) b.settings else a.settings,
+        // People and cars are only ever added, so one added on the other phone must not get lost.
+        settings = newer.copy(
+            people = newer.people + older.people.filter { p -> newer.people.none { it.id == p.id } },
+            vehicles = newer.vehicles + older.vehicles.filter { v -> newer.vehicles.none { it.id == v.id } },
+        ),
         sessions = sessions,
     )
 }

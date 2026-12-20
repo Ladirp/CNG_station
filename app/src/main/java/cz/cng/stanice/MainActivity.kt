@@ -44,6 +44,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cz.cng.stanice.data.Access
+import cz.cng.stanice.data.Invite
 import cz.cng.stanice.data.Release
 import cz.cng.stanice.data.Repo
 import cz.cng.stanice.data.SyncWorker
@@ -55,7 +57,10 @@ import cz.cng.stanice.ui.DetailScreen
 import cz.cng.stanice.ui.FillScreen
 import cz.cng.stanice.ui.HistoryScreen
 import cz.cng.stanice.ui.HomeScreen
+import cz.cng.stanice.ui.InviteDialog
+import cz.cng.stanice.ui.JoinScreen
 import cz.cng.stanice.ui.ReportsScreen
+import cz.cng.stanice.ui.WelcomeScreen
 import cz.cng.stanice.ui.SettingsActions
 import cz.cng.stanice.ui.SettingsScreen
 import androidx.activity.compose.BackHandler
@@ -67,7 +72,17 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val repo = Repo.get(this)
-        setContent { App(repo) }
+        if (savedInstanceState == null) invited = invitation(intent)
+        setContent { App(repo, invited) { invited = "" } }
+    }
+
+    private var invited by mutableStateOf("")
+
+    private fun invitation(intent: Intent?) = intent?.data?.takeIf { it.scheme == Invite.SCHEME }?.toString() ?: ""
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        invitation(intent).takeIf { it.isNotEmpty() }?.let { invited = it }
     }
 
     override fun onStart() {
@@ -85,7 +100,7 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun App(repo: Repo) {
+private fun App(repo: Repo, invited: String, onInviteUsed: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val data by repo.data.collectAsStateWithLifecycle()
@@ -95,6 +110,8 @@ private fun App(repo: Repo) {
     var filling by rememberSaveable { mutableStateOf("") }
     var detail by rememberSaveable { mutableStateOf("") }
     var release by remember { mutableStateOf<Release?>(null) }
+    var joining by rememberSaveable { mutableStateOf(false) }
+    var inviting by remember { mutableStateOf<Access?>(null) }
     val snack = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) {
@@ -118,7 +135,11 @@ private fun App(repo: Repo) {
         val session = data.visible.find { it.id == detail }
         val ending = data.visible.find { it.id == filling }
         when {
-            local.personId == null -> WhoDialog(data.settings.people.filter { !it.guest }.map { it.id to it.name }, repo::setPerson)
+            joining || invited.isNotEmpty() -> {
+                val close = { joining = false; onInviteUsed() }
+                JoinScreen(invited, repo::join, close, close)
+            }
+            local.personId == null -> WelcomeScreen(data.settings.people, local.hasToken, repo::setPerson, repo::addUser) { joining = true }
             filling == "new" || ending != null ->
                 FillScreen(repo, data, ending, local.personId, onDone = { id ->
                     if (ending != null) detail = id
@@ -167,7 +188,11 @@ private fun App(repo: Repo) {
                                     }
                                 }
                             },
-                            invite = { invite(context) },
+                            invite = {
+                                inviting = repo.access()
+                                if (inviting == null) scope.launch { snack.showSnackbar("Nejdřív zapněte zálohu na GitHub, přes ni se data sdílejí") }
+                            },
+                            join = { joining = true },
                             openUrl = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) },
                         ),
                         m,
@@ -175,18 +200,9 @@ private fun App(repo: Repo) {
                 }
             }
         }
+        inviting?.let { InviteDialog(it, { link -> invite(context, link) }) { inviting = null } }
         release?.let { UpdateDialog(it) { release = null } }
     }
-}
-
-@Composable
-private fun WhoDialog(people: List<Pair<String, String>>, onPick: (String) -> Unit) {
-    AlertDialog(
-        onDismissRequest = {},
-        title = { Text("Čí je tento telefon?") },
-        text = { Text("Tankování se pak samo zapíše na správné jméno. Při plnění ho půjde změnit, třeba na hosta.") },
-        confirmButton = { people.forEach { (id, name) -> TextButton({ onPick(id) }) { Text(name) } } },
-    )
 }
 
 @Composable
@@ -245,8 +261,8 @@ private fun shareCsv(context: Context, csv: String) {
     context.startActivity(Intent.createChooser(send, "Exportovat tankování"))
 }
 
-private fun invite(context: Context) {
-    val text = "Ahoj, tady je naše aplikace na zápis tankování CNG: ${Updater.RELEASE_PAGE}\n\n" +
-        "Stáhni soubor CNG_stanice.apk a otevři ho. Když se telefon zeptá, povol „Instalovat neznámé aplikace“."
-    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Pozvat"))
+private fun invite(context: Context, link: String) {
+    val text = "Ahoj, zvu tě do naší aplikace na zápis tankování CNG. Otevři odkaz v telefonu s Androidem, kód ti řeknu zvlášť:\n$link\n\n" +
+        "Když se telefon při instalaci zeptá, povol „Instalovat neznámé aplikace“."
+    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Poslat pozvánku"))
 }

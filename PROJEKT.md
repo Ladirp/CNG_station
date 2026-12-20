@@ -5,7 +5,7 @@ Android aplikace pro záznam a vyhodnocení tankování CNG z domácí plnicí s
 **Stažení:** https://github.com/Ladirp/CNG_station/releases/latest
 
 ## Stav
-ver.0.2: nový vzhled, čeká na vyzkoušení v telefonu a první kalibraci.
+ver.0.3: pozvánky a živé čtení číslic, čeká na vyzkoušení v telefonu a první kalibraci.
 
 ## Jak se počítá
 - m³ = plynoměr (kalibrační plnění), jinak motohodiny × výkon z kalibrace; do první kalibrace odhad z katalogu.
@@ -22,6 +22,12 @@ ver.0.2: nový vzhled, čeká na vyzkoušení v telefonu a první kalibraci.
 
 Toto úložiště je veřejné, data z tankování sem nepatří (`data-zaloha` je v `.gitignore`).
 
+## Další uživatelé
+Nastavení -> Připojit dalšího uživatele odkazem. Odkaz nese přístup k záloze zašifrovaný kódem (PBKDF2 + AES-GCM), kód se předává zvlášť. Stránka pozvánky je `docs/index.html` (GitHub Pages, větev main, složka /docs).
+
+## Čtení číslic
+ML Kit v telefonu: živý obraz i fotka, čtyři úpravy kontrastu, kontrola podle posledního stavu. Živé číslo se nabídne, až se shodne ve více snímcích.
+
 ## Sestavení
 - Kotlin, Jetpack Compose, Gradle 8.14.3, JDK 21 (ne 25), Android SDK v `C:\Android`.
 - `gradlew testDebugUnitTest assembleRelease`; náhledy obrazovek vzniknou v `app/build/screens`.
@@ -37,3 +43,4 @@ Toto úložiště je veřejné, data z tankování sem nepatří (`data-zaloha` 
 - 2026-12-20: založení projektu, první verze (vydaná ještě jako 1.1).
 - 2026-12-20: číslování verzí změněno na ver.0.1, 0.2, …
 - 2026-12-20: ver.0.2, nový vzhled ve světlém i tmavém režimu a přepínač režimu v nastavení.
+- 2026-12-20: ver.0.3, pozvánka odkazem, přidání uživatele, čtení číslic z živého obrazu.

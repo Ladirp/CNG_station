@@ -64,6 +64,8 @@ class ScreensTest {
     @Test fun settings() = shot("nastaveni") { SettingsScreen(data, local, SettingsActions()) }
     @Test fun settingsDark() = shot("nastaveni_tmavy", true) { SettingsScreen(AppData(), LocalPrefs("alda"), SettingsActions()) }
     @Test fun startDark() = shot("zacatek_tmavy", true) { FillScreen(repo, data, null, "alda", {}, {}) }
+    @Test fun welcomeDark() = shot("uvitani_tmavy", true) { WelcomeScreen(AppData().settings.people, false, {}, { _, _ -> }, {}) }
+    @Test fun join() = shot("pripojeni") { JoinScreen("", {}, {}, {}) }
     @Test fun guest() {
         shot("host") { DetailScreen(null, data, data.sessions.last(), {}, {}) }
         rule.onNodeWithText("K zaplacení").assertIsDisplayed()

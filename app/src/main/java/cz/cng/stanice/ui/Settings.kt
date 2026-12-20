@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Balance
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.Palette
@@ -55,6 +56,7 @@ class SettingsActions(
     val syncNow: () -> Unit = {},
     val checkUpdate: () -> Unit = {},
     val invite: () -> Unit = {},
+    val join: () -> Unit = {},
     val openUrl: (String) -> Unit = {},
 )
 
@@ -73,6 +75,11 @@ fun SettingsScreen(data: AppData, local: LocalPrefs, act: SettingsActions, modif
         PumpSection(s, act.save)
         CalibrationSection(data, act.save)
         BackupSection(local, act)
+        Section("Další uživatelé", icon = Icons.Filled.GroupAdd) {
+            Text("Pošlete odkaz a druhý telefon se připojí ke stejným datům i nastavení.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(act.invite, Modifier.fillMaxWidth()) { Text("Připojit dalšího uživatele odkazem") }
+            if (!local.hasToken) TextButton(act.join) { Text("Mám pozvánku od někoho jiného") }
+        }
         Section("Vzhled", icon = Icons.Filled.Palette) {
             Choice(ThemeMode.entries, local.theme, { it.label }, act.setTheme)
             SwitchRow("Barvy podle telefonu", local.dynamicColor, act.setDynamic)
@@ -80,7 +87,6 @@ fun SettingsScreen(data: AppData, local: LocalPrefs, act: SettingsActions, modif
         Section("Aplikace", icon = Icons.Filled.Info) {
             ValueRow("Verze", "ver." + BuildConfig.VERSION_NAME)
             OutlinedButton(act.checkUpdate, Modifier.fillMaxWidth()) { Text("Zkontrolovat aktualizaci") }
-            OutlinedButton(act.invite, Modifier.fillMaxWidth()) { Text("Pozvat (poslat odkaz na aplikaci)") }
         }
     }
 }

@@ -52,3 +52,18 @@ object OcrParser {
         else -> -1.0
     }
 }
+
+/** Turns shaky readings of single video frames into one trustworthy number. */
+class LiveConsensus(private val window: Int = 10, private val needed: Int = 4) {
+    private val recent = ArrayDeque<Double?>()
+
+    /** Adds the best reading of a frame and returns the number once it repeats often enough. */
+    fun add(value: Double?): Double? {
+        recent.addLast(value)
+        if (recent.size > window) recent.removeFirst()
+        val counts = recent.filterNotNull().groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
+        val best = counts.firstOrNull() ?: return null
+        val second = counts.getOrNull(1)?.value ?: 0
+        return best.key.takeIf { best.value >= needed && best.value >= second * 2 }
+    }
+}

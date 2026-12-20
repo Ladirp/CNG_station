@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Pozvánka do aplikace CNG stanice</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f4f7f9; --card:#fff; --text:#171c1f; --soft:#465157; --line:#dfe6ea; --main:#00677f; --on:#fff }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0b1114; --card:#141c20; --text:#dee3e6; --soft:#bfc8cd; --line:#263237; --main:#6fd2f3; --on:#003543 } }
+  body { margin:0; background:var(--bg); color:var(--text); font:17px/1.5 system-ui,sans-serif }
+  main { max-width:440px; margin:0 auto; padding:32px 16px }
+  h1 { font-size:26px; line-height:1.2; margin:0 0 8px }
+  p { color:var(--soft); margin:0 0 16px }
+  section { background:var(--card); border:1px solid var(--line); border-radius:20px; padding:20px; margin-top:16px }
+  h2 { font-size:18px; margin:0 0 6px }
+  a.b { display:block; text-align:center; background:var(--main); color:var(--on); text-decoration:none; font-weight:600; padding:14px; border-radius:16px }
+</style>
+</head>
+<body>
+<main>
+  <h1>Pozvánka do aplikace CNG stanice</h1>
+  <p>Otevřete tuto stránku v telefonu s Androidem.</p>
+  <section>
+    <h2>1. Nainstalujte aplikaci</h2>
+    <p>Když se telefon zeptá, povolte instalaci neznámých aplikací. Máte-li ji už v telefonu, pokračujte krokem 2.</p>
+    <a class="b" href="https://github.com/Ladirp/CNG_station/releases/latest/download/CNG_stanice.apk">Stáhnout aplikaci</a>
+  </section>
+  <section id="join">
+    <h2>2. Připojte se</h2>
+    <p>Vraťte se na tuto stránku a otevřete pozvánku. Aplikace se zeptá na kód, který vám řekne ten, kdo vás zve.</p>
+    <a class="b" id="open" href="#">Otevřít v aplikaci</a>
+  </section>
+</main>
+<script>
+  // The part after # never leaves the phone, the server does not see it.
+  var m = location.hash.match(/^#p=([A-Za-z0-9_-]+)$/);
+  if (m) document.getElementById('open').href = 'cngstanice://pripojit#p=' + m[1];
+  else document.getElementById('join').hidden = true;
+</script>
+</body>
+</html>

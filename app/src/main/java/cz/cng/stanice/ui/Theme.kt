@@ -73,8 +73,8 @@ fun heroBrush() = Brush.linearGradient(
 fun isDark() = MaterialTheme.colorScheme.background.luminanceIsDark()
 
 /** Fixed chart colours: the colour belongs to the person, never to the order. */
-val seriesLight = listOf(Color(0xFF257DE0), Color(0xFFF47230), Color(0xFF00B894))
-val seriesDark = listOf(Color(0xFF338CED), Color(0xFFE76624), Color(0xFF00A888))
+val seriesLight = listOf(Color(0xFF257DE0), Color(0xFFF47230), Color(0xFF00B894), Color(0xFFF2A600), Color(0xFFEE7FAC), Color(0xFF008A17))
+val seriesDark = listOf(Color(0xFF338CED), Color(0xFFE76624), Color(0xFF00A888), Color(0xFFD28E05), Color(0xFFE24D8B), Color(0xFF0AAC23))
 
 @Composable
 fun seriesColors() = if (isDark()) seriesDark else seriesLight

@@ -19,11 +19,18 @@ object Ocr {
     suspend fun read(image: Bitmap, kind: MeterKind, last: Double?): List<Double> = withContext(Dispatchers.Default) {
         // Displays and drum counters differ a lot in contrast, so several versions are tried.
         val lines = listOf(0, 1, 2, 3).flatMap { mode ->
-            val variant = prepare(image, mode)
-            val text = Tasks.await(recognizer.process(InputImage.fromBitmap(variant, 0)))
-            text.textBlocks.flatMap { b -> b.lines.map { it.text } }
+            lines(image, mode)
         }
         OcrParser.candidates(lines, kind, last)
+    }
+
+    /** One quick attempt for a video frame; [frame] rotates through the contrast versions. Not for the main thread. */
+    fun readFrame(image: Bitmap, frame: Int, kind: MeterKind, last: Double?): Double? =
+        OcrParser.candidates(lines(image, frame % 4), kind, last).firstOrNull()
+
+    private fun lines(image: Bitmap, mode: Int): List<String> {
+        val text = Tasks.await(recognizer.process(InputImage.fromBitmap(prepare(image, mode), 0)))
+        return text.textBlocks.flatMap { b -> b.lines.map { it.text } }
     }
 
     private fun prepare(src: Bitmap, mode: Int): Bitmap {

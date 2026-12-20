@@ -130,6 +130,22 @@ class Repo private constructor(private val context: Context) {
         SyncWorker.enqueue(context)
     }
 
+    /** Connects this phone to a shared backup. Throws when the backup cannot be read, nothing changes then. */
+    fun join(access: Access) {
+        syncData(GitHub(access.repo, access.token), ::mergeRemote)
+        setBackup(access.repo, access.token)
+        syncResult(null)
+    }
+
+    fun addUser(name: String, car: String) {
+        val id = java.util.UUID.randomUUID().toString().take(8)
+        val s = _data.value.settings
+        saveSettings(s.copy(people = s.people + Person(id, name, "auto-$id"), vehicles = s.vehicles + Vehicle("auto-$id", car, 0.0)))
+        setPerson(id)
+    }
+
+    fun access(): Access? = token()?.let { Access(_local.value.dataRepo, it) }
+
     fun removeToken() {
         prefs.edit { remove("token") }
         _local.value = _local.value.copy(hasToken = false, syncError = null)

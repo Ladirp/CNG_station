@@ -19,6 +19,8 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -57,6 +59,13 @@ import java.util.UUID
 
 @Composable
 fun <T> Choice(options: List<T>, selected: T?, label: (T) -> String, onSelect: (T) -> Unit) {
+    // More than four names would not fit into one row.
+    if (options.size > 4) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { o -> FilterChip(o == selected, { onSelect(o) }, { Text(label(o)) }) }
+        }
+        return
+    }
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         options.forEachIndexed { i, o ->
             SegmentedButton(o == selected, { onSelect(o) }, SegmentedButtonDefaults.itemShape(i, options.size)) {
@@ -92,10 +101,17 @@ fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: Stri
 
     camera?.let { target ->
         CameraScreen(
-            target.title.substringBefore(" ("),
-            onShot = { shot ->
+            target.title.substringBefore(" ("), target.kind, if (target === hours) lastHours else lastGas,
+            onShot = shot@{ shot, live ->
                 camera = null
                 target.shot = shot
+                target.candidates = emptyList()
+                if (live != null) {
+                    // Already read from the live picture and confirmed by the user.
+                    target.text = live.edit()
+                    target.failed = false
+                    return@shot
+                }
                 target.reading = true
                 target.failed = false
                 scope.launch {

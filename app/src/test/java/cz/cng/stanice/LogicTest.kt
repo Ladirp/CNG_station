@@ -75,6 +75,36 @@ class LogicTest {
         assertEquals(2.0, m.settings.price!!, 0.0)
     }
 
+    @Test fun invitationNeedsTheRightCode() {
+        val access = Access("Ladirp/CNG_station-data", "github_pat_" + "x".repeat(82))
+        val inv = Invite.create(access)
+        val found = Invite.find("Ahoj, otevři odkaz:\n${inv.link}\n\nDíky")!!
+        assertFalse(inv.link.contains("github_pat"))
+        assertEquals(access, Invite.open(found, inv.code.lowercase().replace("-", " ")))
+        assertNull(Invite.open(found, "AAAA-AAAA"))
+        assertNull(Invite.open(found.dropLast(3) + "abc", inv.code))
+        assertEquals(found, Invite.find("cngstanice://pripojit#p=$found"))
+        assertNull(Invite.find("https://github.com/Ladirp"))
+    }
+
+    @Test fun newUserSurvivesChangesOnTheOtherPhone() {
+        val base = AppData()
+        val added = base.copy(settings = base.settings.copy(updatedAt = 5, people = base.settings.people + Person("petr", "Petr", "auto-p")))
+        val priced = base.copy(settings = set.copy(updatedAt = 9))
+        val m = merge(added, priced)
+        assertEquals(m, merge(priced, added))
+        assertEquals(listOf("alda", "janca", "host", "petr"), m.settings.people.map { it.id })
+        assertEquals(2.0, m.settings.price!!, 0.0)
+    }
+
+    @Test fun liveReadingWaitsUntilItRepeats() {
+        val c = LiveConsensus()
+        assertNull(c.add(1234.5)); assertNull(c.add(null)); assertNull(c.add(1284.5)); assertNull(c.add(1234.5)); assertNull(c.add(1234.5))
+        assertEquals(1234.5, c.add(1234.5)!!, 0.0)
+        val shaky = LiveConsensus()
+        assertTrue((0 until 10).all { shaky.add(if (it % 2 == 0) 1.0 else 2.0) == null })
+    }
+
     @Test fun releaseIsParsed() {
         val r = parseRelease("""{"body":"CNG stanice v1.7\n\nOprava\n\nversionCode: 107\nversionName: 1.7\n","assets":[{"name":"CNG_stanice.apk","browser_download_url":"https://x/a.apk"}]}""")!!
         assertEquals(Release(107, "1.7", "Oprava", "https://x/a.apk"), r)
