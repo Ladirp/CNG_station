@@ -16,16 +16,35 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      BUILD_NUMBER: ${{ github.run_number }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
           cache: gradle
+
+      # Robolectric downloads Android on the first test run; keep it, a failed download broke a build once.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('app/build.gradle.kts') }}
+          restore-keys: robolectric-
+
+      - name: Číslo verze
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Continue from the last published version, so a failed build leaves no gap in ver.0.x.
+          BODY=$(gh release view "Latest&Greatest" --json body -q .body 2>/dev/null || true)
+          CODE=$(echo "$BODY" | sed -n 's/^versionCode: *\([0-9]*\).*/\1/p')
+          NAME=$(echo "$BODY" | sed -n 's/^versionName: *0\.\([0-9]*\).*/\1/p')
+          CODE=$(( ${CODE:-100} + 1 ))
+          NAME=$(( ${NAME:-0} + 1 ))
+          echo "VERSION_CODE=$CODE" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=0.$NAME" >> "$GITHUB_ENV"
+          echo "Sestavuji ver.0.$NAME ($CODE)"
 
       - name: Vlastní podpisový klíč (nepovinné)
         env:
@@ -43,15 +62,16 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest assembleRelease --no-daemon
+          ./gradlew testDebugUnitTest --no-daemon || ./gradlew testDebugUnitTest --no-daemon --rerun-tasks
+          ./gradlew assembleRelease --no-daemon
           cp app/build/outputs/apk/release/app-release.apk CNG_stanice.apk
 
       - name: Vydání Latest&Greatest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          CODE=$((100 + BUILD_NUMBER))
-          NAME="0.$((BUILD_NUMBER - 1))"
+          CODE=$VERSION_CODE
+          NAME=$VERSION_NAME
           CHANGE=$(git log -1 --pretty=%s)
           NOTES=$(printf 'CNG stanice ver.%s\n\n%s\n\nversionCode: %s\nversionName: %s\n' "$NAME" "$CHANGE" "$CODE" "$NAME")
           gh release delete "Latest&Greatest" --yes --cleanup-tag || true

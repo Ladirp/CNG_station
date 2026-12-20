@@ -5,7 +5,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
-val buildNumber = (System.getenv("BUILD_NUMBER") ?: "0").toInt()
+// Set by the build on GitHub from the last release; local builds are 0.0.
+val versionCodeEnv = (System.getenv("VERSION_CODE") ?: "100").toInt()
+val versionNameEnv = System.getenv("VERSION_NAME") ?: "0.0"
 
 android {
     namespace = "cz.cng.stanice"
@@ -15,9 +17,8 @@ android {
         applicationId = "cz.cng.stanice"
         minSdk = 28
         targetSdk = 35
-        versionCode = 100 + buildNumber
-        // Run 1 was published as 1.1, so ver.0.1 starts at run 2. versionCode keeps growing.
-        versionName = "0.${maxOf(buildNumber - 1, 0)}"
+        versionCode = versionCodeEnv
+        versionName = versionNameEnv
         ndk { abiFilters += "arm64-v8a" }
         buildConfigField("String", "UPDATE_REPO", "\"Ladirp/CNG_station\"")
     }

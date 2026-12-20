@@ -35,7 +35,7 @@ ML Kit v telefonu: živý obraz i fotka, čtyři úpravy kontrastu, kontrola pod
 ## Sestavení
 - Kotlin, Jetpack Compose, Gradle 8.14.3, JDK 21 (ne 25), Android SDK v `C:\Android`.
 - `gradlew testDebugUnitTest assembleRelease`; náhledy obrazovek vzniknou v `app/build/screens`.
-- Push do `main` spustí GitHub Actions a vydá APK pod značkou `Latest&Greatest`. `versionCode` = 100 + číslo běhu, verze pro lidi je `ver.0.N`, kde N = číslo běhu − 1 (každé vydání o jedničku víc).
+- Push do `main` spustí GitHub Actions a vydá APK pod značkou `Latest&Greatest`. Číslo verze navazuje na poslední vydání (versionCode i ver.0.N o jedničku víc), neúspěšné sestavení tak nevytvoří mezeru.
 - Podpis: `app/cng-debug.keystore` je v repozitáři, aby šly verze instalovat přes sebe. Vlastní klíč lze dodat přes `SIGNING_*` secrets.
 
 ## Zdroje výchozích hodnot (20. 12. 2026)
@@ -51,3 +51,4 @@ ML Kit v telefonu: živý obraz i fotka, čtyři úpravy kontrastu, kontrola pod
 - 2026-12-20: ver.0.4, dva tarify elektřiny, čas z fotek, doba plnění v kalibraci a odhad během plnění.
 - 2026-12-20: ver.0.5, venkovní teplota u plnění, kalibrace podle teploty, přehled plnění podle teploty.
 - 2026-12-20: ver.0.6, volba „odečet hned po vypnutí“ u každého plnění pro kalibraci času.
+- 2026-12-20: sestavení ver.0.5 na GitHubu spadlo, protože Robolectric nestáhl Android. Doplněna cache, druhý pokus testů a číslování verzí podle posledního vydání.
