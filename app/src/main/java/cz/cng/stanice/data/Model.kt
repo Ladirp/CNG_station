@@ -42,6 +42,7 @@ data class SharedSettings(
     /** Expected yearly amount, spreads the purchase price and service over the gas. */
     val yearlyKg: Double? = null,
     val serviceYearly: Double? = null,
+    val place: Place? = null,
     val pumpName: String = "MOL Mohelnice",
     val pumpPrice: Double? = 48.90,
     val averagePrice: Double? = 49.74,
@@ -81,6 +82,8 @@ data class Session(
     val lowHours: List<LowHours>? = null,
     val pumpPrice: Double? = null,
     val odometerKm: Int? = null,
+    /** Outdoor temperature while filling, °C. */
+    val temperature: Double? = null,
     /** What a guest paid. Fixed, so a later calibration does not change a settled amount. */
     val paidAmount: Double? = null,
     val note: String = "",

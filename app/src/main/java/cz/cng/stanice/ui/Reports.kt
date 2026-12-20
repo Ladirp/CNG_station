@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,7 +54,9 @@ import cz.cng.stanice.data.AppData
 import cz.cng.stanice.data.Period
 import cz.cng.stanice.data.PeriodKind
 import cz.cng.stanice.data.consumption
+import cz.cng.stanice.data.byTemperature
 import cz.cng.stanice.data.totals
+import cz.cng.stanice.duration
 import cz.cng.stanice.fmt
 import cz.cng.stanice.kc
 import java.time.LocalDate
@@ -111,6 +114,16 @@ fun ReportsScreen(data: AppData, onExport: () -> Unit, modifier: Modifier = Modi
                 val x = data.totals(period) { it.vehicleId == v.id && (person.isEmpty() || it.personId == person) }
                 ValueRow(v.name, "${x.kg.fmt(1)} kg · ${x.fullCost.kc()}")
                 data.consumption(v.id)?.let { ValueRow("   průměrná spotřeba CNG", "${it.fmt(2)} kg / 100 km") }
+            }
+        }
+        val bands = data.byTemperature()
+        if (bands.isNotEmpty()) {
+            Section("Plnění podle venkovní teploty", icon = Icons.Filled.Thermostat) {
+                bands.forEach { b ->
+                    ValueRow("${b.label} (${b.count}×)", "${b.kg.fmt(1)} kg" + (b.runHours?.let { " · ${it.duration()}" } ?: ""))
+                    b.m3PerHour?.let { Text("   výkon podle kalibrace ${it.fmt(2)} m³/h", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+                Text("Průměr na jedno plnění, bez hostů.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         OutlinedButton(onExport, Modifier.fillMaxWidth()) { Text("Exportovat do Excelu (CSV)") }

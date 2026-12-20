@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -36,7 +37,11 @@ import androidx.compose.ui.unit.dp
 import cz.cng.stanice.BuildConfig
 import cz.cng.stanice.data.AppData
 import cz.cng.stanice.data.LocalPrefs
+import cz.cng.stanice.data.Place
 import cz.cng.stanice.data.PriceMode
+import cz.cng.stanice.data.Weather
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import cz.cng.stanice.data.SharedSettings
 import cz.cng.stanice.data.ThemeMode
 import cz.cng.stanice.data.calibration
@@ -74,6 +79,7 @@ fun SettingsScreen(data: AppData, local: LocalPrefs, act: SettingsActions, modif
         }
         PriceSection(s, act.save)
         StationSection(data, act.save)
+        PlaceSection(s, act.save)
         PumpSection(s, act.save)
         CalibrationSection(data, act.save)
         BackupSection(local, act)
@@ -190,6 +196,14 @@ private fun CalibrationSection(data: AppData, save: (SharedSettings) -> Unit) {
         if (cal != null) {
             ValueRow("Skutečný výkon", "${cal.m3PerHour.fmt(2)} m³ za hodinu", strong = true)
             ValueRow("Z kalibračních plnění", "${cal.count}× (${cal.totalHours.duration()})")
+            CalibrationChart(data.finished.filter { it.calibration }, cal)
+            cal.perDegree?.let { k ->
+                ValueRow("Vliv teploty", "${if (k >= 0) "+" else "−"}${kotlin.math.abs(k).fmt(3)} m³/h na 1 °C")
+                listOf(-10.0, 0.0, 10.0, 20.0, 30.0).forEach { t -> ValueRow("   při ${t.fmt(0)} °C", "${cal.rateAt(t).fmt(2)} m³/h") }
+            } ?: Text(
+                "Vliv teploty se spočítá ze tří kalibrací, mezi kterými je rozdíl teplot aspoň 8 °C.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             if (cal.clockFactor != 1.0) ValueRow("1 motohodina trvá ve skutečnosti", cal.clockFactor.duration())
             Text("Jak dlouho trvá natankovat", style = MaterialTheme.typography.titleSmall)
             listOf(1.0, 5.0, 10.0, 15.0, 20.0).forEach { kg ->
@@ -255,5 +269,33 @@ private fun BackupSection(local: LocalPrefs, act: SettingsActions) {
             )
             Button({ act.setBackup(repo, token) }, Modifier.fillMaxWidth(), enabled = valid && token.length > 20) { Text("Zapnout zálohu") }
         }
+    }
+}
+
+@Composable
+private fun PlaceSection(s: SharedSettings, save: (SharedSettings) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    var found by remember { mutableStateOf<List<Place>>(emptyList()) }
+    var message by remember { mutableStateOf<String?>(null) }
+    FoldSection("Poloha stanice", s.place?.let { "${it.label}, teplota se doplňuje sama" } ?: "Pro automatickou venkovní teplotu", Icons.Filled.Thermostat) {
+        Text(
+            "Stačí obec, adresu nezadávejte. Při plnění se pro ni stáhne teplota z bezplatné služby Open-Meteo, jiná data se neposílají.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Obec") }, singleLine = true)
+        Button(
+            {
+                message = "Hledám…"
+                scope.launch {
+                    found = try { Weather.findPlace(query) } catch (e: java.io.IOException) { emptyList() }
+                    message = if (found.isEmpty()) "Nic jsem nenašel, zkontrolujte název a připojení." else null
+                }
+            },
+            Modifier.fillMaxWidth(), enabled = query.trim().length >= 2,
+        ) { Text("Najít") }
+        message?.let { Text(it) }
+        found.forEach { p -> OutlinedButton({ save(s.copy(place = p)); found = emptyList(); query = "" }, Modifier.fillMaxWidth()) { Text(p.label) } }
+        if (s.place != null) TextButton({ save(s.copy(place = null)) }) { Text("Teplotu nedoplňovat") }
     }
 }

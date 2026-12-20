@@ -33,3 +33,7 @@ fun String.parseTime(): Long? = try {
 } catch (e: java.time.format.DateTimeParseException) {
     null
 }
+
+/** Temperature may be negative. */
+fun String.temp(): Double? = replace(" ", "").replace(',', '.').toDoubleOrNull()?.takeIf { it in -40.0..60.0 }
+fun Double.celsius() = fmt(1, 0) + " °C"

@@ -20,6 +20,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.time.LocalDate
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 
 /** Draws every screen with sample data; pictures are saved to app/build/screens. */
 @RunWith(RobolectricTestRunner::class)
@@ -66,6 +68,12 @@ class ScreensTest {
     @Test fun startDark() = shot("zacatek_tmavy", true) { FillScreen(repo, data, null, "alda", {}, {}) }
     @Test fun welcomeDark() = shot("uvitani_tmavy", true) { WelcomeScreen(AppData().settings.people, false, {}, { _, _ -> }, {}) }
     @Test fun join() = shot("pripojeni") { JoinScreen("", {}, {}, {}) }
+    @Test fun calibrationChart() = shot("kalibrace_graf", true) {
+        fun k(id: String, d: Int, temp: Double, m3: Double) = Session(id, "alda", "caddy", day(2026, 1 + d, 5), day(2026, 1 + d, 5) + 3_960_000,
+            hoursStart = d.toDouble(), hoursEnd = d + 1.0, gasStart = 0.0, gasEnd = m3, calibration = true, temperature = temp)
+        val pts = listOf(k("a", 0, -6.0, 10.9), k("b", 1, 2.0, 10.4), k("c", 3, 11.0, 10.1), k("d", 5, 19.0, 9.6), k("e", 6, 24.0, 9.5))
+        androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(16.dp)) { CalibrationChart(pts, calibration(pts)!!) }
+    }
     @Test fun guest() {
         shot("host") { DetailScreen(null, data, data.sessions.last(), {}, {}) }
         rule.onNodeWithText("K zaplacení").assertIsDisplayed()

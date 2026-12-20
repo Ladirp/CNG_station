@@ -50,6 +50,11 @@ import cz.cng.stanice.data.Person
 import cz.cng.stanice.data.Repo
 import cz.cng.stanice.data.Session
 import cz.cng.stanice.data.Vehicle
+import cz.cng.stanice.data.Weather
+import cz.cng.stanice.temp
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.text.input.KeyboardType
 import cz.cng.stanice.edit
 import cz.cng.stanice.fmt
 import kotlinx.coroutines.Dispatchers
@@ -93,6 +98,18 @@ fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: Stri
     }
     var calibration by remember { mutableStateOf(session?.calibration ?: false) }
     var odometer by remember { mutableStateOf("") }
+    var temperature by remember { mutableStateOf(session?.temperature.edit()) }
+    var temperatureNote by remember { mutableStateOf<String?>(null) }
+    val place = data.settings.place
+    if (ending && place != null) {
+        LaunchedEffect(Unit) {
+            if (temperature.isNotBlank()) return@LaunchedEffect
+            temperatureNote = "Zjišťuji teplotu…"
+            val t = Weather.temperature(place, session!!.startedAt, System.currentTimeMillis())
+            if (temperature.isBlank() && t != null) temperature = t.edit()
+            temperatureNote = if (t != null) "Podle Open-Meteo pro ${place.name}, můžete opravit." else "Teplotu se nepodařilo zjistit, zadejte ji ručně."
+        }
+    }
     var note by remember { mutableStateOf(session?.note ?: "") }
     var camera by remember { mutableStateOf<MeterState?>(null) }
     var saving by remember { mutableStateOf(false) }
@@ -182,6 +199,12 @@ fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: Stri
             }
             if (ending) {
                 Section("Doplňky (nepovinné)") {
+                    OutlinedTextField(
+                        temperature, { v -> if (v.all { it.isDigit() || it in ",.-" }) temperature = v }, Modifier.fillMaxWidth(),
+                        label = { Text("Venkovní teplota") }, suffix = { Text("°C") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        supportingText = { Text(temperatureNote ?: if (place == null) "Zadejte obec v nastavení a teplota se doplní sama." else "") },
+                    )
                     NumberField("Tachometr auta", odometer, { odometer = it.filter(Char::isDigit).take(7) }, unit = "km", integer = true,
                         hint = "Z tachometru se počítá spotřeba na 100 km.")
                     OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Poznámka") })
@@ -211,7 +234,7 @@ fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: Stri
                             } else {
                                 session.copy(
                                     endedAt = stop, hoursEnd = hours.value, gasEnd = gas.value, calibration = calibration,
-                                    odometerKm = odometer.toIntOrNull(), note = note.trim(), photos = session.photos + photos,
+                                    odometerKm = odometer.toIntOrNull(), temperature = temperature.temp(), note = note.trim(), photos = session.photos + photos,
                                     pricePerM3 = data.settings.pricePerM3, electricityPrice = data.settings.electricityPrice,
                                     electricityPriceLow = data.settings.electricityPriceLow, lowHours = data.settings.lowHours,
                                     pumpPrice = data.settings.pumpPrice,

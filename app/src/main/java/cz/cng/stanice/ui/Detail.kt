@@ -45,7 +45,9 @@ import cz.cng.stanice.data.Session
 import cz.cng.stanice.data.calibration
 import cz.cng.stanice.data.compute
 import cz.cng.stanice.dateTime
+import cz.cng.stanice.celsius
 import cz.cng.stanice.duration
+import cz.cng.stanice.temp
 import cz.cng.stanice.edit
 import cz.cng.stanice.editTime
 import cz.cng.stanice.parseTime
@@ -82,6 +84,7 @@ fun DetailScreen(repo: Repo?, data: AppData, s: Session, onSave: (Session) -> Un
                 ValueRow("Motohodiny", "${s.hoursStart?.fmt(2, 0) ?: "—"} → ${s.hoursEnd?.fmt(2, 0) ?: "—"} h")
                 ValueRow("Plynoměr", "${s.gasStart?.fmt(3, 0) ?: "—"} → ${s.gasEnd?.fmt(3, 0) ?: "—"} m³")
                 ValueRow("Kalibrační plnění", if (s.calibration) "ano" else "ne")
+        s.temperature?.let { ValueRow("Venkovní teplota", it.celsius()) }
                 s.odometerKm?.let { ValueRow("Tachometr", "$it km") }
                 if (s.note.isNotBlank()) Text(s.note)
                 OutlinedButton({ editing = true }, Modifier.fillMaxWidth()) { Text("Opravit hodnoty") }
@@ -208,12 +211,13 @@ private fun EditDialog(s: Session, onDismiss: () -> Unit, onSave: (Session) -> U
     var note by remember { mutableStateOf(s.note) }
     var from by remember { mutableStateOf(s.startedAt.editTime()) }
     var to by remember { mutableStateOf(s.endedAt?.editTime() ?: "") }
+    var temp by remember { mutableStateOf(s.temperature.edit()) }
     var cal by remember { mutableStateOf(s.calibration) }
     // Unchanged text keeps the exact time including seconds.
     val start = if (from == s.startedAt.editTime()) s.startedAt else from.parseTime()
     val end = if (to == s.endedAt?.editTime()) s.endedAt else to.parseTime()
     val timesOk = start != null && (s.endedAt == null || (end != null && end >= start))
-    val valid = timesOk && listOf(h1, h2, g1, g2).all { it.isBlank() || it.num() != null }
+    val valid = timesOk && (temp.isBlank() || temp.temp() != null) && listOf(h1, h2, g1, g2).all { it.isBlank() || it.num() != null }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Opravit hodnoty") },
@@ -229,6 +233,7 @@ private fun EditDialog(s: Session, onDismiss: () -> Unit, onSave: (Session) -> U
                 NumberField("Plynoměr na začátku", g1, { g1 = it }, unit = "m³")
                 NumberField("Plynoměr na konci", g2, { g2 = it }, unit = "m³")
                 NumberField("Tachometr", km, { km = it.filter(Char::isDigit).take(7) }, unit = "km", integer = true)
+                OutlinedTextField(temp, { temp = it }, label = { Text("Venkovní teplota °C") }, singleLine = true, isError = temp.isNotBlank() && temp.temp() == null)
                 OutlinedTextField(note, { note = it }, label = { Text("Poznámka") })
                 SwitchRow("Kalibrační plnění", cal) { cal = it }
             }
@@ -240,7 +245,7 @@ private fun EditDialog(s: Session, onDismiss: () -> Unit, onSave: (Session) -> U
                         s.copy(
                             startedAt = start!!, endedAt = if (s.endedAt == null) null else end,
                             hoursStart = h1.num(), hoursEnd = h2.num(), gasStart = g1.num(), gasEnd = g2.num(),
-                            odometerKm = km.toIntOrNull(), note = note.trim(), calibration = cal,
+                            odometerKm = km.toIntOrNull(), note = note.trim(), calibration = cal, temperature = temp.temp(),
                         ),
                     )
                 },

@@ -145,6 +145,30 @@ class LogicTest {
         assertEquals(138.0 / 198.0, r.lowShare, 1e-9)
     }
 
+    @Test fun weatherAnswersAreRead() {
+        val places = parsePlaces("""{"results":[{"name":"Mohelnice","latitude":49.77698,"longitude":16.91946,"admin1":"Olomoucký","admin2":"Šumperk"}]}""")
+        assertEquals(Place("Mohelnice", "Šumperk, Olomoucký", 49.77698, 16.91946), places.single())
+        assertEquals(emptyList<Place>(), parsePlaces("""{"generationtime_ms":0.1}"""))
+        val zone = ZoneId.of("Europe/Prague")
+        val w = """{"hourly":{"time":["2026-12-18T11:00","2026-12-18T12:00","2026-12-18T13:00","2026-12-18T14:00"],"temperature_2m":[-6.0,-4.0,-2.0,null]}}"""
+        fun t(h: Int, m: Int) = LocalDate.of(2026, 12, 18).atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+        assertEquals(-3.0, averageTemperature(w, t(11, 30), t(13, 30), zone)!!, 1e-9)
+        assertEquals(-4.0, averageTemperature(w, t(12, 10), t(12, 40), zone)!!, 1e-9)
+    }
+
+    @Test fun calibrationLearnsTemperature() {
+        fun k(id: String, temp: Double, m3: Double) =
+            Session(id, "alda", "caddy", at(1, 10, 0), at(1, 11, 0), hoursStart = 0.0, hoursEnd = 1.0, gasStart = 0.0, gasEnd = m3, calibration = true, temperature = temp)
+        val c = calibration(listOf(k("a", -5.0, 11.0), k("b", 5.0, 10.0), k("c", 15.0, 9.0)))!!
+        assertEquals(-0.1, c.perDegree!!, 1e-9)
+        assertEquals(10.5, c.rateAt(0.0), 1e-9)
+        assertEquals(10.0, c.rateAt(null), 1e-9)
+        val r = compute(Session("x", "alda", "caddy", at(2, 10, 0), at(2, 12, 0), hoursStart = 1.0, hoursEnd = 3.0, temperature = -10.0), set, c)!!
+        assertEquals(23.0, r.m3, 1e-9)
+        // Too close temperatures: no slope.
+        assertNull(calibration(listOf(k("a", 1.0, 11.0), k("b", 3.0, 10.0), k("c", 5.0, 9.0)))!!.perDegree)
+    }
+
     @Test fun releaseIsParsed() {
         val r = parseRelease("""{"body":"CNG stanice v1.7\n\nOprava\n\nversionCode: 107\nversionName: 1.7\n","assets":[{"name":"CNG_stanice.apk","browser_download_url":"https://x/a.apk"}]}""")!!
         assertEquals(Release(107, "1.7", "Oprava", "https://x/a.apk"), r)

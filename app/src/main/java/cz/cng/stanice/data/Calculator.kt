@@ -36,7 +36,15 @@ data class Calibration(
     val totalHours: Double,
     /** Real hours per hour-meter hour, from calibrations read right at start and stop. 1 until known. */
     val clockFactor: Double = 1.0,
+    /** Change of m³/h per °C; null until calibrations from different temperatures exist. */
+    val perDegree: Double? = null,
+    val meanTemperature: Double = 0.0,
 ) {
+    fun rateAt(temperature: Double?): Double {
+        if (perDegree == null || temperature == null) return m3PerHour
+        return (m3PerHour + perDegree * (temperature - meanTemperature)).coerceIn(m3PerHour * 0.7, m3PerHour * 1.3)
+    }
+
     /** Real time needed for [kg]. */
     fun hoursFor(kg: Double, kgPerM3: Double) = kg / kgPerM3 / m3PerHour * clockFactor
 }
@@ -49,7 +57,19 @@ fun calibration(sessions: List<Session>): Calibration? {
     val timed = points.filter { it.clockHours != null }
     val factor = if (timed.isEmpty()) 1.0 else timed.sumOf { it.clockHours!! } / timed.sumOf { it.hours!! }
     // A reading made long after the stop would spoil the ratio, such a value is not trusted.
-    return Calibration(points.sumOf { it.gas!! } / hours, points.size, hours, factor.takeIf { it in 0.8..1.25 } ?: 1.0)
+    // Weighted straight line through (temperature, m³/h) once calibrations cover at least 8 °C.
+    val warm = points.filter { it.temperature != null }
+    var slope: Double? = null
+    var mean = 0.0
+    if (warm.size >= 3 && warm.maxOf { it.temperature!! } - warm.minOf { it.temperature!! } >= 8) {
+        val w = warm.sumOf { it.hours!! }
+        mean = warm.sumOf { it.temperature!! * it.hours!! } / w
+        val rate = warm.sumOf { it.gas!! } / w
+        val sxx = warm.sumOf { it.hours!! * (it.temperature!! - mean).let { d -> d * d } }
+        val sxy = warm.sumOf { it.hours!! * (it.temperature!! - mean) * (it.gas!! / it.hours!! - rate) }
+        if (sxx > 0) slope = sxy / sxx
+    }
+    return Calibration(points.sumOf { it.gas!! } / hours, points.size, hours, factor.takeIf { it in 0.8..1.25 } ?: 1.0, slope, mean)
 }
 
 fun AppData.calibration() = calibration(sessions)
@@ -59,13 +79,13 @@ fun compute(s: Session, settings: SharedSettings, calibration: Calibration?): Re
     val hours = s.hours
     val (m3, method) = when {
         gas != null && s.calibration -> gas to Method.METER
-        hours != null && calibration != null -> hours * calibration.m3PerHour to Method.CALIBRATED
+        hours != null && calibration != null -> hours * calibration.rateAt(s.temperature) to Method.CALIBRATED
         gas != null -> gas to Method.SHARED_METER
         hours != null -> hours * settings.nominalM3PerHour to Method.ESTIMATE
         else -> return null
     }
     val kg = m3 * settings.kgPerM3
-    val runHours = hours ?: (m3 / (calibration?.m3PerHour ?: settings.nominalM3PerHour))
+    val runHours = hours ?: (m3 / (calibration?.rateAt(s.temperature) ?: settings.nominalM3PerHour))
     // The person starts the compressor, it stops by itself and the last reading may come much later,
     // so the stop is worked out from the start and the hour meter, never from the end photo.
     val runClock = runHours * (calibration?.clockFactor ?: 1.0)
@@ -199,4 +219,23 @@ fun AppData.consumption(vehicleId: String): Double? {
     val km = list[last].odometerKm!! - list[first].odometerKm!!
     if (km <= 0) return null
     return list.subList(first + 1, last + 1).sumOf { compute(it, settings, cal)?.kg ?: 0.0 } / km * 100
+}
+
+data class TemperatureBand(val label: String, val count: Int, val kg: Double, val runHours: Double?, val m3PerHour: Double?)
+
+/** Average refuelling in cold and warm weather. */
+fun AppData.byTemperature(): List<TemperatureBand> {
+    val cal = calibration()
+    val bands = listOf("pod 0 °C" to (-99.0 to 0.0), "0 až 10 °C" to (0.0 to 10.0), "10 až 20 °C" to (10.0 to 20.0), "nad 20 °C" to (20.0 to 99.0))
+    return bands.mapNotNull { (label, r) ->
+        val list = finished.filter { s -> s.temperature != null && s.temperature >= r.first && s.temperature < r.second && !isGuest(s) }
+        if (list.isEmpty()) return@mapNotNull null
+        val measured = list.filter { it.calibration && it.gas != null && it.hours != null }
+        TemperatureBand(
+            label, list.size,
+            list.sumOf { compute(it, settings, cal)?.kg ?: 0.0 } / list.size,
+            list.mapNotNull { it.hours }.takeIf { it.isNotEmpty() }?.average()?.times(cal?.clockFactor ?: 1.0),
+            measured.takeIf { it.isNotEmpty() }?.let { m -> m.sumOf { it.gas!! } / m.sumOf { it.hours!! } },
+        )
+    }
 }
