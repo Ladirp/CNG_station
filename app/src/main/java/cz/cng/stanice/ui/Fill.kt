@@ -1,0 +1,212 @@
+package cz.cng.stanice.ui
+
+import android.content.Context
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import cz.cng.stanice.data.AppData
+import cz.cng.stanice.data.MeterKind
+import cz.cng.stanice.data.Ocr
+import cz.cng.stanice.data.Person
+import cz.cng.stanice.data.Repo
+import cz.cng.stanice.data.Session
+import cz.cng.stanice.data.Vehicle
+import cz.cng.stanice.edit
+import cz.cng.stanice.fmt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
+
+@Composable
+fun <T> Choice(options: List<T>, selected: T?, label: (T) -> String, onSelect: (T) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        options.forEachIndexed { i, o ->
+            SegmentedButton(o == selected, { onSelect(o) }, SegmentedButtonDefaults.itemShape(i, options.size)) {
+                Text(label(o), maxLines = 1)
+            }
+        }
+    }
+}
+
+/** Start ([session] null) or end of a refuelling. */
+@Composable
+fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: String?, onDone: (String) -> Unit, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val ending = session != null
+    val end = if (ending) "End" else "Start"
+    val word = if (ending) "na konci" else "na začátku"
+    val hours = remember { MeterState(MeterKind.HOURS, "hours$end", "Motohodiny $word") }
+    val gas = remember { MeterState(MeterKind.GAS, "gas$end", "Plynoměr $word (nepovinné)") }
+    var person by remember {
+        mutableStateOf(data.settings.people.find { it.id == (session?.personId ?: defaultPerson) } ?: data.settings.people.first())
+    }
+    var vehicle by remember {
+        mutableStateOf(data.settings.vehicles.find { it.id == (session?.vehicleId ?: person.defaultVehicleId) } ?: data.settings.vehicles.first())
+    }
+    var calibration by remember { mutableStateOf(session?.calibration ?: false) }
+    var odometer by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf(session?.note ?: "") }
+    var camera by remember { mutableStateOf<MeterState?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    val lastHours = if (ending) session!!.hoursStart ?: data.lastHours else data.lastHours
+    val lastGas = if (ending) session!!.gasStart ?: data.lastGas else data.lastGas
+
+    camera?.let { target ->
+        CameraScreen(
+            target.title.substringBefore(" ("),
+            onShot = { shot ->
+                camera = null
+                target.shot = shot
+                target.reading = true
+                target.failed = false
+                scope.launch {
+                    val last = if (target === hours) lastHours else lastGas
+                    val found = try {
+                        Ocr.read(shot.digits, target.kind, last)
+                    } catch (e: Exception) {
+                        emptyList()
+                    }
+                    target.candidates = found
+                    target.failed = found.isEmpty()
+                    found.firstOrNull()?.let { target.text = it.edit() }
+                    target.reading = false
+                }
+            },
+            onClose = { camera = null },
+        )
+        return
+    }
+
+    BackHandler(onBack = onBack)
+    val problem = when {
+        hours.text.isNotBlank() && hours.value == null -> "Motohodiny nejsou platné číslo."
+        gas.text.isNotBlank() && gas.value == null -> "Stav plynoměru není platné číslo."
+        hours.value == null && gas.value == null -> "Zadejte motohodiny nebo stav plynoměru."
+        ending && hours.value != null && session!!.hoursStart != null && hours.value!! <= session.hoursStart ->
+            "Motohodiny musí být vyšší než na začátku (${session.hoursStart.fmt(2, 0)})."
+        ending && gas.value != null && session!!.gasStart != null && gas.value!! <= session.gasStart ->
+            "Plynoměr musí ukazovat víc než na začátku (${session.gasStart.fmt(3, 0)})."
+        ending && !(hours.value != null && session!!.hoursStart != null) && !(gas.value != null && session!!.gasStart != null) ->
+            "Vyplňte stejný měřič jako na začátku."
+        calibration && (gas.value == null || hours.value == null) -> "Kalibrace potřebuje motohodiny i plynoměr."
+        else -> null
+    }
+    Scaffold(topBar = { BackBar(if (ending) "Ukončit plnění" else "Začít plnění", onBack) }) { pad ->
+        Column(
+            Modifier.padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (!ending) {
+                WhoSection(data, person, vehicle, { p ->
+                    person = p
+                    data.settings.vehicles.find { it.id == p.defaultVehicleId }?.let { vehicle = it }
+                }, { vehicle = it })
+            }
+            MeterInput(hours, lastHours) { camera = hours }
+            if (!ending && lastHours != null && hours.value != null && hours.value!! != lastHours) {
+                Notice(
+                    if (hours.value!! < lastHours) "Číslo je nižší než poslední známý stav ${lastHours.fmt(2, 0)} h. Zkontrolujte ho."
+                    else "Od posledního záznamu přibylo ${(hours.value!! - lastHours).fmt(2, 0)} h. Možná chybí zápis některého tankování.",
+                    warning = true,
+                )
+            }
+            MeterInput(gas, lastGas) { camera = gas }
+            if (!ending || session!!.gasStart != null) {
+                Section {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(calibration, { calibration = it })
+                        Column {
+                            Text("Kalibrační plnění")
+                            Text(
+                                "Zaškrtněte, jen když během plnění neběží kotel ani jiný spotřebič na plyn.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+            if (ending) {
+                Section("Doplňky (nepovinné)") {
+                    NumberField("Tachometr auta", odometer, { odometer = it.filter(Char::isDigit).take(7) }, unit = "km", integer = true,
+                        hint = "Z tachometru se počítá spotřeba na 100 km.")
+                    OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Poznámka") })
+                }
+            }
+            if (problem != null) Text(problem, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            Button(
+                onClick = {
+                    saving = true
+                    scope.launch {
+                        val id = session?.id ?: UUID.randomUUID().toString()
+                        val photos = withContext(Dispatchers.IO) { storePhotos(repo, id, listOf(hours, gas)) }
+                        val now = System.currentTimeMillis()
+                        repo.save(
+                            if (session == null) {
+                                Session(id, person.id, vehicle.id, now, hoursStart = hours.value, gasStart = gas.value, calibration = calibration, photos = photos)
+                            } else {
+                                session.copy(
+                                    endedAt = now, hoursEnd = hours.value, gasEnd = gas.value, calibration = calibration,
+                                    odometerKm = odometer.toIntOrNull(), note = note.trim(), photos = session.photos + photos,
+                                    pricePerM3 = data.settings.pricePerM3, electricityPrice = data.settings.electricityPrice,
+                                    pumpPrice = data.settings.pumpPrice,
+                                )
+                            },
+                        )
+                        onDone(id)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                enabled = problem == null && !saving && !hours.reading && !gas.reading,
+            ) { Text(if (ending) "Uložit a spočítat" else "Spustit plnění") }
+        }
+    }
+}
+
+@Composable
+private fun WhoSection(data: AppData, person: Person, vehicle: Vehicle, onPerson: (Person) -> Unit, onVehicle: (Vehicle) -> Unit) {
+    Section("Kdo tankuje") {
+        Choice(data.settings.people, person, { it.name }, onPerson)
+        data.settings.vehicles.forEach { v ->
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                androidx.compose.material3.RadioButton(v == vehicle, { onVehicle(v) })
+                TextButton({ onVehicle(v) }) { Text(v.name) }
+            }
+        }
+    }
+}
+
+private fun storePhotos(repo: Repo, id: String, meters: List<MeterState>): Map<String, String> =
+    meters.filter { it.shot != null }.associate {
+        val name = "${id.take(8)}-${it.slot}-${System.currentTimeMillis()}.jpg"
+        savePhoto(repo.photoDir, name, it.shot!!.full)
+        it.slot to name
+    }

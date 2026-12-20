@@ -1,0 +1,37 @@
+# CNG stanice
+
+Android aplikace pro záznam a vyhodnocení tankování CNG z domácí plnicí stanice.
+
+**Stažení:** https://github.com/Ladirp/CNG_station/releases/latest
+
+## Stav
+Verze 1.x: první vydání, čeká na vyzkoušení v telefonu a první kalibraci.
+
+## Jak se počítá
+- m³ = plynoměr (kalibrační plnění), jinak motohodiny × výkon z kalibrace; do první kalibrace odhad z katalogu.
+- Výkon z kalibrace = součet m³ / součet motohodin všech kalibračních plnění.
+- kg = m³ × 0,714 (lze změnit v nastavení).
+- Cena = plyn + elektřina (hodiny × příkon) + podíl stanice ((pořizovací cena / životnost + servis) / kg za rok).
+- Ceny se k tankování uloží při ukončení, pozdější změna ceny historii nemění.
+- Účet Host: ukazuje částku k zaplacení, do návratnosti stanice se nepočítá.
+
+## Kde jsou data
+1. v telefonu (`cng-data.json` a předchozí verze),
+2. v soukromém úložišti `Ladirp/CNG_station-data` (JSON, CSV pro Excel, fotky),
+3. na PC ve složce `data-zaloha` po spuštění `Zaloha_dat_na_PC.ps1`.
+
+Toto úložiště je veřejné, data z tankování sem nepatří (`data-zaloha` je v `.gitignore`).
+
+## Sestavení
+- Kotlin, Jetpack Compose, Gradle 8.14.3, JDK 21 (ne 25), Android SDK v `C:\Android`.
+- `gradlew testDebugUnitTest assembleRelease`; náhledy obrazovek vzniknou v `app/build/screens`.
+- Push do `main` spustí GitHub Actions a vydá APK pod značkou `Latest&Greatest`. `versionCode` = 100 + číslo běhu.
+- Podpis: `app/cng-debug.keystore` je v repozitáři, aby šly verze instalovat přes sebe. Vlastní klíč lze dodat přes `SIGNING_*` secrets.
+
+## Zdroje výchozích hodnot (20. 12. 2026)
+- Coltri MCH-10: 10 m³/h, motor 4 kW / 400 V (cngcompany.cz). MCH-14: 14 až 16 m³/h podle prodejce.
+- CNG MOL Mohelnice 48,90 Kč/kg (mbenzin.cz), průměr ČR za listopad 2026 49,74 Kč/kg (ČSÚ přes cesko.mynexus.cz).
+- Nádrže Octavia 15 kg a Caddy 26 kg jsou odhad, slouží jen k upozornění na překlep.
+
+## Deník
+- 2026-12-20: založení projektu, první verze.

@@ -1,0 +1,236 @@
+package cz.cng.stanice
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cz.cng.stanice.data.Release
+import cz.cng.stanice.data.Repo
+import cz.cng.stanice.data.SyncWorker
+import cz.cng.stanice.data.Updater
+import cz.cng.stanice.data.toCsv
+import cz.cng.stanice.ui.AppTheme
+import cz.cng.stanice.ui.DetailScreen
+import cz.cng.stanice.ui.FillScreen
+import cz.cng.stanice.ui.HistoryScreen
+import cz.cng.stanice.ui.HomeScreen
+import cz.cng.stanice.ui.ReportsScreen
+import cz.cng.stanice.ui.SettingsActions
+import cz.cng.stanice.ui.SettingsScreen
+import androidx.activity.compose.BackHandler
+import kotlinx.coroutines.launch
+import java.io.File
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val repo = Repo.get(this)
+        setContent { App(repo) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        SyncWorker.enqueue(this)
+    }
+}
+
+private enum class Tab(val label: String, val icon: ImageVector) {
+    HOME("Domů", Icons.Filled.Home),
+    HISTORY("Historie", Icons.Filled.History),
+    REPORTS("Přehledy", Icons.Filled.BarChart),
+    SETTINGS("Nastavení", Icons.Filled.Settings),
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun App(repo: Repo) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val data by repo.data.collectAsStateWithLifecycle()
+    val local by repo.local.collectAsStateWithLifecycle()
+    var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
+    // "" = none, "new" = start of a refuelling, otherwise the id being finished.
+    var filling by rememberSaveable { mutableStateOf("") }
+    var detail by rememberSaveable { mutableStateOf("") }
+    var release by remember { mutableStateOf<Release?>(null) }
+    val snack = remember { SnackbarHostState() }
+
+    LaunchedEffect(Unit) {
+        // Offline or GitHub unavailable: the app simply works on.
+        release = runCatching { Updater.check() }.getOrNull()
+    }
+
+    AppTheme(local.dynamicColor) {
+        val session = data.visible.find { it.id == detail }
+        val ending = data.visible.find { it.id == filling }
+        when {
+            local.personId == null -> WhoDialog(data.settings.people.filter { !it.guest }.map { it.id to it.name }, repo::setPerson)
+            filling == "new" || ending != null ->
+                FillScreen(repo, data, ending, local.personId, onDone = { id ->
+                    if (ending != null) detail = id
+                    filling = ""
+                }, onBack = { filling = "" })
+            session != null -> DetailScreen(repo, data, session, repo::save) { detail = "" }
+            else -> Scaffold(
+                topBar = {
+                    CenterAlignedTopAppBar(
+                        title = { Text(if (tab == Tab.HOME) "CNG stanice" else tab.label) },
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                    )
+                },
+                bottomBar = {
+                    NavigationBar {
+                        Tab.entries.forEach {
+                            NavigationBarItem(it == tab, { tab = it }, icon = { Icon(it.icon, null) }, label = { Text(it.label) })
+                        }
+                    }
+                },
+                snackbarHost = { SnackbarHost(snack) },
+            ) { pad ->
+                val m = Modifier.padding(pad)
+                BackHandler(tab != Tab.HOME) { tab = Tab.HOME }
+                when (tab) {
+                    Tab.HOME -> HomeScreen(data, local, { filling = "new" }, { filling = it.id }, { detail = it.id }, { tab = Tab.SETTINGS }, m)
+                    Tab.HISTORY -> HistoryScreen(data, { detail = it.id }, m)
+                    Tab.REPORTS -> ReportsScreen(data, { shareCsv(context, data.toCsv()) }, m)
+                    Tab.SETTINGS -> SettingsScreen(
+                        data, local,
+                        SettingsActions(
+                            save = { repo.saveSettings(it); scope.launch { snack.showSnackbar("Uloženo") } },
+                            setPerson = repo::setPerson,
+                            setDynamic = repo::setDynamicColor,
+                            setBackup = repo::setBackup,
+                            removeToken = repo::removeToken,
+                            syncNow = { SyncWorker.enqueue(context); scope.launch { snack.showSnackbar("Zálohuji…") } },
+                            checkUpdate = {
+                                scope.launch {
+                                    try {
+                                        release = Updater.check()
+                                        if (release == null) snack.showSnackbar("Máte nejnovější verzi")
+                                    } catch (e: Exception) {
+                                        snack.showSnackbar("Verzi se nepodařilo ověřit, zkontrolujte připojení")
+                                    }
+                                }
+                            },
+                            invite = { invite(context) },
+                            openUrl = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) },
+                        ),
+                        m,
+                    )
+                }
+            }
+        }
+        release?.let { UpdateDialog(it) { release = null } }
+    }
+}
+
+@Composable
+private fun WhoDialog(people: List<Pair<String, String>>, onPick: (String) -> Unit) {
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text("Čí je tento telefon?") },
+        text = { Text("Tankování se pak samo zapíše na správné jméno. Při plnění ho půjde změnit, třeba na hosta.") },
+        confirmButton = { people.forEach { (id, name) -> TextButton({ onPick(id) }) { Text(name) } } },
+    )
+}
+
+@Composable
+private fun UpdateDialog(release: Release, onClose: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var progress by remember { mutableStateOf<Float?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var file by remember { mutableStateOf<File?>(null) }
+    fun install(f: File) {
+        message = if (Updater.install(context, f)) null else "Povolte instalaci z této aplikace, vraťte se zpět a klepněte znovu na Instalovat."
+    }
+    AlertDialog(
+        onDismissRequest = { if (progress == null) onClose() },
+        title = { Text("Nová verze ${release.versionName}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(release.notes.ifBlank { "Je k dispozici novější verze aplikace." })
+                progress?.let { p -> LinearProgressIndicator({ p }) }
+                message?.let { Text(it) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                {
+                    val ready = file
+                    if (ready != null) {
+                        install(ready)
+                    } else {
+                        progress = 0f
+                        message = null
+                        scope.launch {
+                            try {
+                                val f = Updater.download(context, release) { progress = it }
+                                file = f
+                                install(f)
+                            } catch (e: Exception) {
+                                message = "Stažení se nepovedlo, zkuste to znovu."
+                            }
+                            progress = null
+                        }
+                    }
+                },
+                enabled = progress == null,
+            ) { Text(if (file != null) "Instalovat" else "Aktualizovat") }
+        },
+        dismissButton = { TextButton(onClose, enabled = progress == null) { Text("Později") } },
+    )
+}
+
+private fun shareCsv(context: Context, csv: String) {
+    val dir = File(context.cacheDir, "export").apply { mkdirs() }
+    val file = File(dir, "tankovani.csv").apply { writeText(csv) }
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+    val send = Intent(Intent.ACTION_SEND).setType("text/csv").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    context.startActivity(Intent.createChooser(send, "Exportovat tankování"))
+}
+
+private fun invite(context: Context) {
+    val text = "Ahoj, tady je naše aplikace na zápis tankování CNG: ${Updater.RELEASE_PAGE}\n\n" +
+        "Stáhni soubor CNG_stanice.apk a otevři ho. Když se telefon zeptá, povol „Instalovat neznámé aplikace“."
+    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Pozvat"))
+}

@@ -1,0 +1,209 @@
+package cz.cng.stanice.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import cz.cng.stanice.BuildConfig
+import cz.cng.stanice.data.AppData
+import cz.cng.stanice.data.LocalPrefs
+import cz.cng.stanice.data.PriceMode
+import cz.cng.stanice.data.SharedSettings
+import cz.cng.stanice.data.calibration
+import cz.cng.stanice.dateTime
+import cz.cng.stanice.edit
+import cz.cng.stanice.fmt
+import cz.cng.stanice.num
+import java.time.LocalDate
+
+class SettingsActions(
+    val save: (SharedSettings) -> Unit = {},
+    val setPerson: (String) -> Unit = {},
+    val setDynamic: (Boolean) -> Unit = {},
+    val setBackup: (String, String?) -> Unit = { _, _ -> },
+    val removeToken: () -> Unit = {},
+    val syncNow: () -> Unit = {},
+    val checkUpdate: () -> Unit = {},
+    val invite: () -> Unit = {},
+    val openUrl: (String) -> Unit = {},
+)
+
+@Composable
+fun SettingsScreen(data: AppData, local: LocalPrefs, act: SettingsActions, modifier: Modifier = Modifier) {
+    val s = data.settings
+    Column(
+        modifier.imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Section("Kdo používá tento telefon") {
+            Choice(s.people.filter { !it.guest }, s.people.find { it.id == local.personId }, { it.name }) { act.setPerson(it.id) }
+        }
+        PriceSection(s, act.save)
+        StationSection(data, act.save)
+        PumpSection(s, act.save)
+        CalibrationSection(data, act.save)
+        BackupSection(local, act)
+        Section("Aplikace") {
+            SwitchRow("Barvy podle telefonu", local.dynamicColor, act.setDynamic)
+            ValueRow("Verze", BuildConfig.VERSION_NAME)
+            OutlinedButton(act.checkUpdate, Modifier.fillMaxWidth()) { Text("Zkontrolovat aktualizaci") }
+            OutlinedButton(act.invite, Modifier.fillMaxWidth()) { Text("Pozvat (poslat odkaz na aplikaci)") }
+        }
+    }
+}
+
+/** Blank is allowed and means "not set". */
+private fun ok(vararg v: String) = v.all { it.isBlank() || it.num() != null }
+
+@Composable
+private fun PriceSection(s: SharedSettings, save: (SharedSettings) -> Unit) {
+    var mode by remember(s) { mutableStateOf(s.priceMode) }
+    var gas by remember(s) { mutableStateOf(s.price.edit()) }
+    var heat by remember(s) { mutableStateOf(s.kwhPerM3.edit()) }
+    var el by remember(s) { mutableStateOf(s.electricityPrice.edit()) }
+    Section("Ceny od dodavatele") {
+        Choice(PriceMode.entries, mode, { if (it == PriceMode.PER_KWH) "Plyn v Kč/kWh" else "Plyn v Kč/m³" }) { mode = it }
+        NumberField("Cena plynu", gas, { gas = it }, unit = if (mode == PriceMode.PER_KWH) "Kč/kWh" else "Kč/m³",
+            hint = "Včetně DPH a distribuce. Pozor, faktura často uvádí cenu za MWh: 1 MWh = 1000 kWh.")
+        if (mode == PriceMode.PER_KWH) {
+            NumberField("Energie v 1 m³ plynu", heat, { heat = it }, unit = "kWh/m³", hint = "Přepočet z faktury, obvykle kolem 10,6.")
+        }
+        NumberField("Cena elektřiny", el, { el = it }, unit = "Kč/kWh", hint = "Včetně DPH a distribuce.")
+        Text(
+            "Nová cena platí pro další tankování. Starší záznamy si nechají cenu, za kterou vznikly.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Button(
+            { save(s.copy(priceMode = mode, price = gas.num(), kwhPerM3 = heat.num()?.takeIf { it > 0 } ?: s.kwhPerM3, electricityPrice = el.num())) },
+            Modifier.fillMaxWidth(), enabled = ok(gas, heat, el),
+        ) { Text("Uložit ceny") }
+    }
+}
+
+@Composable
+private fun StationSection(data: AppData, save: (SharedSettings) -> Unit) {
+    val s = data.settings
+    var price by remember(s) { mutableStateOf(s.purchasePrice.edit()) }
+    var years by remember(s) { mutableStateOf(s.lifetimeYears.edit()) }
+    var yearly by remember(s) { mutableStateOf(s.yearlyKg.edit()) }
+    var service by remember(s) { mutableStateOf(s.serviceYearly.edit()) }
+    var kw by remember(s) { mutableStateOf(s.motorKw.edit()) }
+    Section("Plnicí stanice") {
+        NumberField("Pořizovací cena", price, { price = it }, unit = "Kč")
+        NumberField("Předpokládaná životnost", years, { years = it }, unit = "let")
+        NumberField("Kolik ročně natankujete", yearly, { yearly = it }, unit = "kg", hint = "Na tolik kg se rozpočítá pořizovací cena a servis.")
+        NumberField("Servis za rok (olej, filtry)", service, { service = it }, unit = "Kč")
+        NumberField("Příkon stanice", kw, { kw = it }, unit = "kW", hint = "Prodejce uvádí u Coltri MCH-10 motor 4 kW. Přesněji podle štítku nebo elektroměru.")
+        s.stationCostPerKg?.let { ValueRow("Podíl stanice na 1 kg", "${it.fmt(2)} Kč", strong = true) }
+        Button(
+            {
+                save(
+                    s.copy(
+                        purchasePrice = price.num(), lifetimeYears = years.num()?.takeIf { it >= 1 } ?: s.lifetimeYears,
+                        yearlyKg = yearly.num(), serviceYearly = service.num(), motorKw = kw.num() ?: s.motorKw,
+                    ),
+                )
+            },
+            Modifier.fillMaxWidth(), enabled = ok(price, years, yearly, service, kw),
+        ) { Text("Uložit stanici") }
+    }
+}
+
+@Composable
+private fun PumpSection(s: SharedSettings, save: (SharedSettings) -> Unit) {
+    var name by remember(s) { mutableStateOf(s.pumpName) }
+    var price by remember(s) { mutableStateOf(s.pumpPrice.edit()) }
+    var avg by remember(s) { mutableStateOf(s.averagePrice.edit()) }
+    Section("Srovnání s pumpou") {
+        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Čerpací stanice") }, singleLine = true)
+        NumberField("Cena CNG", price, { price = it }, unit = "Kč/kg")
+        NumberField("Průměr ČR", avg, { avg = it }, unit = "Kč/kg", hint = "Naposledy zadáno ${s.pumpPriceDate}")
+        Button(
+            {
+                val d = LocalDate.now()
+                save(s.copy(pumpName = name.trim(), pumpPrice = price.num(), averagePrice = avg.num(), pumpPriceDate = "${d.dayOfMonth}. ${d.monthValue}. ${d.year}"))
+            },
+            Modifier.fillMaxWidth(), enabled = ok(price, avg),
+        ) { Text("Uložit srovnání") }
+    }
+}
+
+@Composable
+private fun CalibrationSection(data: AppData, save: (SharedSettings) -> Unit) {
+    val s = data.settings
+    var nominal by remember(s) { mutableStateOf(s.nominalM3PerHour.edit()) }
+    var density by remember(s) { mutableStateOf(s.kgPerM3.edit()) }
+    val cal = data.calibration()
+    Section("Kalibrace") {
+        if (cal != null) {
+            ValueRow("Skutečný výkon", "${cal.m3PerHour.fmt(2)} m³ za hodinu", strong = true)
+            ValueRow("Z kalibračních plnění", "${cal.count}× (${cal.totalHours.fmt(1)} h)")
+        } else {
+            Text("Zatím bez kalibrace. Při plnění vyfoťte na začátku i na konci motohodiny a plynoměr, vypněte kotel a ostatní spotřebiče na plyn a zaškrtněte Kalibrační plnění.")
+        }
+        Text(
+            "Každé další kalibrační plnění výsledek zpřesní. Dlouhé plnění je přesnější než krátké.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        NumberField("Výkon podle katalogu", nominal, { nominal = it }, unit = "m³/h", hint = "Používá se jen do první kalibrace. MCH-10 má 10, MCH-14 asi 14 až 16.")
+        NumberField("Hmotnost 1 m³ plynu", density, { density = it }, unit = "kg", hint = "0,714 odpovídá přepočtu 1 kg = 1,4 m³.")
+        Button(
+            {
+                save(
+                    s.copy(
+                        nominalM3PerHour = nominal.num()?.takeIf { it > 0 } ?: s.nominalM3PerHour,
+                        kgPerM3 = density.num()?.takeIf { it in 0.5..1.0 } ?: s.kgPerM3,
+                    ),
+                )
+            },
+            Modifier.fillMaxWidth(), enabled = ok(nominal, density),
+        ) { Text("Uložit kalibraci") }
+    }
+}
+
+@Composable
+private fun BackupSection(local: LocalPrefs, act: SettingsActions) {
+    var repo by remember(local.dataRepo) { mutableStateOf(local.dataRepo) }
+    var token by remember(local.hasToken) { mutableStateOf("") }
+    val valid = Regex("[A-Za-z0-9-]+/[A-Za-z0-9._-]+").matches(repo)
+    Section("Záloha na GitHub") {
+        if (local.hasToken) {
+            ValueRow("Poslední záloha", if (local.lastSync > 0) local.lastSync.dateTime() else "zatím neproběhla")
+            local.syncError?.let { Notice(it, warning = true) }
+            Button(act.syncNow, Modifier.fillMaxWidth()) { Text("Zálohovat teď") }
+            TextButton(act.removeToken) { Text("Vypnout zálohu v tomto telefonu") }
+        } else {
+            Text("Data se ukládají do soukromého úložiště a oba telefony pak vidí stejné záznamy.")
+            Text("1. Založte soukromé úložiště CNG_station-data.")
+            OutlinedButton({ act.openUrl("https://github.com/new?owner=Ladirp&name=CNG_station-data&visibility=private") }, Modifier.fillMaxWidth()) { Text("Založit úložiště") }
+            Text("2. Vytvořte token. Vyberte „Only select repositories“, úložiště CNG_station-data a u Contents právo „Read and write“.")
+            OutlinedButton({ act.openUrl("https://github.com/settings/personal-access-tokens/new") }, Modifier.fillMaxWidth()) { Text("Vytvořit token") }
+            Text("3. Token vložte sem. Zůstane zašifrovaný jen v tomto telefonu.")
+            OutlinedTextField(repo, { repo = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Úložiště") }, singleLine = true, isError = !valid)
+            OutlinedTextField(
+                token, { token = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Token") }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            )
+            Button({ act.setBackup(repo, token) }, Modifier.fillMaxWidth(), enabled = valid && token.length > 20) { Text("Zapnout zálohu") }
+        }
+    }
+}

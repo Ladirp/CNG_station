@@ -1,0 +1,174 @@
+package cz.cng.stanice.data
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import androidx.core.content.edit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+val json = Json {
+    ignoreUnknownKeys = true
+    encodeDefaults = true
+    prettyPrint = true
+}
+
+/** Values that belong to this phone only and never leave it. */
+data class LocalPrefs(
+    val personId: String? = null,
+    val dataRepo: String = "Ladirp/CNG_station-data",
+    val hasToken: Boolean = false,
+    val dynamicColor: Boolean = false,
+    val lastSync: Long = 0,
+    val syncError: String? = null,
+)
+
+/** Single source of truth. Every change is written to the phone before anything else happens. */
+class Repo private constructor(private val context: Context) {
+    private val file = File(context.filesDir, "cng-data.json")
+    private val backup = File(context.filesDir, "cng-data.bak.json")
+    private val prefs = context.getSharedPreferences("local", Context.MODE_PRIVATE)
+    val photoDir = File(context.filesDir, "photos").apply { mkdirs() }
+
+    private val _data = MutableStateFlow(load())
+    val data: StateFlow<AppData> = _data
+
+    private val _local = MutableStateFlow(
+        LocalPrefs(
+            personId = prefs.getString("person", null),
+            dataRepo = prefs.getString("repo", null) ?: LocalPrefs().dataRepo,
+            hasToken = prefs.contains("token"),
+            dynamicColor = prefs.getBoolean("dynamic", false),
+            lastSync = prefs.getLong("lastSync", 0),
+            syncError = prefs.getString("syncError", null),
+        ),
+    )
+    val local: StateFlow<LocalPrefs> = _local
+
+    private fun load(): AppData {
+        for (f in listOf(file, backup)) {
+            if (!f.exists()) continue
+            try {
+                return json.decodeFromString<AppData>(f.readText())
+            } catch (e: Exception) {
+                // Keep the unreadable file for recovery instead of overwriting it.
+                f.copyTo(File(context.filesDir, f.name + ".poskozeno-" + System.currentTimeMillis()), overwrite = true)
+            }
+        }
+        return AppData()
+    }
+
+    @Synchronized
+    private fun write(new: AppData) {
+        if (new == _data.value) return
+        val tmp = File(context.filesDir, "cng-data.tmp")
+        tmp.outputStream().use {
+            it.write(json.encodeToString(AppData.serializer(), new).toByteArray())
+            it.fd.sync()
+        }
+        if (file.exists()) file.copyTo(backup, overwrite = true)
+        check(tmp.renameTo(file)) { "Data se nepodařilo uložit" }
+        _data.value = new
+    }
+
+    @Synchronized
+    fun save(session: Session) {
+        val s = session.copy(updatedAt = System.currentTimeMillis())
+        val d = _data.value
+        write(d.copy(sessions = d.sessions.filter { it.id != s.id } + s))
+        SyncWorker.enqueue(context)
+    }
+
+    @Synchronized
+    fun saveSettings(settings: SharedSettings) {
+        val d = _data.value
+        write(d.copy(settings = settings.copy(updatedAt = System.currentTimeMillis())))
+        SyncWorker.enqueue(context)
+    }
+
+    /** Merges remote data in and returns the result. */
+    @Synchronized
+    fun mergeRemote(remote: AppData): AppData {
+        val merged = merge(_data.value, remote)
+        write(merged)
+        return merged
+    }
+
+    fun setPerson(id: String) {
+        prefs.edit { putString("person", id) }
+        _local.value = _local.value.copy(personId = id)
+    }
+
+    fun setDynamicColor(on: Boolean) {
+        prefs.edit { putBoolean("dynamic", on) }
+        _local.value = _local.value.copy(dynamicColor = on)
+    }
+
+    fun setBackup(repo: String, token: String?) {
+        prefs.edit {
+            putString("repo", repo)
+            if (token != null) putString("token", encrypt(token))
+        }
+        _local.value = _local.value.copy(dataRepo = repo, hasToken = prefs.contains("token"), syncError = null)
+        SyncWorker.enqueue(context)
+    }
+
+    fun removeToken() {
+        prefs.edit { remove("token") }
+        _local.value = _local.value.copy(hasToken = false, syncError = null)
+    }
+
+    fun token(): String? = prefs.getString("token", null)?.let {
+        try {
+            decrypt(it)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    fun syncResult(error: String?) {
+        val time = if (error == null) System.currentTimeMillis() else _local.value.lastSync
+        prefs.edit { putLong("lastSync", time); putString("syncError", error) }
+        _local.value = _local.value.copy(lastSync = time, syncError = error)
+    }
+
+    fun uploadedPhotos(): Set<String> = prefs.getStringSet("uploaded", emptySet())!!.toSet()
+    fun markUploaded(name: String) = prefs.edit { putStringSet("uploaded", uploadedPhotos() + name) }
+
+    private fun key(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey("cng-token", null) as? SecretKey)?.let { return it }
+        val spec = KeyGenParameterSpec.Builder("cng-token", KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .build()
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply { init(spec) }.generateKey()
+    }
+
+    private fun encrypt(text: String): String {
+        val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
+        return Base64.encodeToString(c.iv + c.doFinal(text.toByteArray()), Base64.NO_WRAP)
+    }
+
+    private fun decrypt(text: String): String {
+        val raw = Base64.decode(text, Base64.NO_WRAP)
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, raw, 0, 12))
+        return String(c.doFinal(raw, 12, raw.size - 12))
+    }
+
+    companion object {
+        @Volatile private var instance: Repo? = null
+        fun get(context: Context): Repo = instance ?: synchronized(this) {
+            instance ?: Repo(context.applicationContext).also { instance = it }
+        }
+    }
+}

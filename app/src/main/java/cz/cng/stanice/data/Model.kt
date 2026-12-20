@@ -1,0 +1,121 @@
+package cz.cng.stanice.data
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class Person(val id: String, val name: String, val defaultVehicleId: String? = null, val guest: Boolean = false)
+
+@Serializable
+data class Vehicle(val id: String, val name: String, val tankKg: Double)
+
+enum class PriceMode { PER_M3, PER_KWH }
+
+/** Settings shared by all phones. The newest [updatedAt] wins when phones are merged. */
+@Serializable
+data class SharedSettings(
+    val updatedAt: Long = 0,
+    val people: List<Person> = listOf(
+        Person("alda", "Alda", "caddy"),
+        Person("janca", "Janča", "octavia"),
+        Person("host", "Host", "host", guest = true),
+    ),
+    val vehicles: List<Vehicle> = listOf(
+        Vehicle("octavia", "Škoda Octavia 3 G-TEC", 15.0),
+        Vehicle("caddy", "VW Caddy 2.0 EcoFuel", 26.0),
+        Vehicle("host", "Auto hosta", 0.0),
+    ),
+    val priceMode: PriceMode = PriceMode.PER_KWH,
+    val price: Double? = null,
+    val kwhPerM3: Double = 10.6,
+    val kgPerM3: Double = 0.714,
+    /** Catalogue output of the compressor, used only until the first calibration. */
+    val nominalM3PerHour: Double = 10.0,
+    /** Electric power drawn by the running station. */
+    val motorKw: Double = 4.0,
+    val electricityPrice: Double? = null,
+    val purchasePrice: Double? = null,
+    val lifetimeYears: Double = 15.0,
+    /** Expected yearly amount, spreads the purchase price and service over the gas. */
+    val yearlyKg: Double? = null,
+    val serviceYearly: Double? = null,
+    val pumpName: String = "MOL Mohelnice",
+    val pumpPrice: Double? = 48.90,
+    val averagePrice: Double? = 49.74,
+    val pumpPriceDate: String = "20. 12. 2026",
+) {
+    val pricePerM3: Double?
+        get() = price?.let { if (priceMode == PriceMode.PER_M3) it else it * kwhPerM3 }
+
+    /** Purchase price and service per kilogram, null until the price and yearly amount are known. */
+    val stationCostPerKg: Double?
+        get() {
+            val kg = yearlyKg?.takeIf { it > 0 } ?: return null
+            if (purchasePrice == null && serviceYearly == null) return null
+            val perYear = (purchasePrice ?: 0.0) / lifetimeYears.coerceAtLeast(1.0) + (serviceYearly ?: 0.0)
+            return perYear / kg
+        }
+}
+
+/** One refuelling. It is still running while [endedAt] is null. */
+@Serializable
+data class Session(
+    val id: String,
+    val personId: String,
+    val vehicleId: String,
+    val startedAt: Long,
+    val endedAt: Long? = null,
+    val hoursStart: Double? = null,
+    val hoursEnd: Double? = null,
+    val gasStart: Double? = null,
+    val gasEnd: Double? = null,
+    /** Only the compressor was drawing gas, so the gas meter can be trusted and used for calibration. */
+    val calibration: Boolean = false,
+    /** Prices valid when the refuelling ended, so later price changes do not rewrite history. */
+    val pricePerM3: Double? = null,
+    val electricityPrice: Double? = null,
+    val pumpPrice: Double? = null,
+    val odometerKm: Int? = null,
+    /** What a guest paid. Fixed, so a later calibration does not change a settled amount. */
+    val paidAmount: Double? = null,
+    val note: String = "",
+    /** Photo slot (hoursStart, hoursEnd, gasStart, gasEnd) to file name. */
+    val photos: Map<String, String> = emptyMap(),
+    val updatedAt: Long = 0,
+    val deleted: Boolean = false,
+) {
+    val hours: Double? get() = diff(hoursStart, hoursEnd)
+    val gas: Double? get() = diff(gasStart, gasEnd)
+    val running: Boolean get() = endedAt == null && !deleted
+
+    private fun diff(a: Double?, b: Double?) = if (a != null && b != null && b > a) b - a else null
+}
+
+@Serializable
+data class AppData(
+    val version: Int = 1,
+    val settings: SharedSettings = SharedSettings(),
+    val sessions: List<Session> = emptyList(),
+) {
+    val visible: List<Session> get() = sessions.filter { !it.deleted }
+    val finished: List<Session> get() = visible.filter { it.endedAt != null }.sortedByDescending { it.startedAt }
+    val runningSessions: List<Session> get() = visible.filter { it.running }.sortedBy { it.startedAt }
+
+    fun person(id: String) = settings.people.find { it.id == id }?.name ?: "Neznámý"
+    fun isGuest(s: Session) = settings.people.find { it.id == s.personId }?.guest == true
+    fun vehicle(id: String) = settings.vehicles.find { it.id == id }?.name ?: "Neznámé auto"
+
+    val lastHours: Double? get() = visible.flatMap { listOf(it.hoursStart, it.hoursEnd) }.filterNotNull().maxOrNull()
+    val lastGas: Double? get() = visible.flatMap { listOf(it.gasStart, it.gasEnd) }.filterNotNull().maxOrNull()
+}
+
+fun merge(a: AppData, b: AppData): AppData {
+    val sessions = (a.sessions + b.sessions)
+        .groupBy { it.id }
+        .map { (_, versions) -> versions.maxBy { it.updatedAt } }
+        .sortedWith(compareBy({ it.startedAt }, { it.id }))
+    return AppData(
+        version = maxOf(a.version, b.version),
+        settings = if (b.settings.updatedAt > a.settings.updatedAt) b.settings else a.settings,
+        sessions = sessions,
+    )
+}

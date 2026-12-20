@@ -1,0 +1,9 @@
+.gradle/
+build/
+local.properties
+.idea/
+.kotlin/
+*.iml
+*.apk
+# osobní data z tankování nesmí do veřejného repozitáře
+data-zaloha/
