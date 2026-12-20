@@ -141,7 +141,10 @@ fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: Stri
                     }
                     target.candidates = found
                     target.failed = found.isEmpty()
-                    found.firstOrNull()?.let { target.text = it.edit() }
+                    found.firstOrNull()?.let {
+                        target.text = it.edit()
+                        buzz(context)
+                    }
                     target.reading = false
                 }
             },

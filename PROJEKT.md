@@ -52,3 +52,4 @@ ML Kit v telefonu: živý obraz i fotka, čtyři úpravy kontrastu, kontrola pod
 - 2026-12-20: ver.0.5, venkovní teplota u plnění, kalibrace podle teploty, přehled plnění podle teploty.
 - 2026-12-20: ver.0.6, volba „odečet hned po vypnutí“ u každého plnění pro kalibraci času.
 - 2026-12-20: sestavení ver.0.5 na GitHubu spadlo, protože Robolectric nestáhl Android. Doplněna cache, druhý pokus testů a číslování verzí podle posledního vydání.
+- 2026-12-20: krátké zavibrování po přečtení číslic z fotky nebo živého obrazu.

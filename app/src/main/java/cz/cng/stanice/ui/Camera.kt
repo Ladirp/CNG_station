@@ -269,6 +269,7 @@ fun CameraScreen(title: String, kind: MeterKind, last: Double?, onShot: (Shot, D
         }
         if (granted) {
             val ready = stable
+            LaunchedEffect(ready != null) { if (ready != null) buzz(context) }
             Column(
                 Modifier.align(BiasAlignment(0f, 0.28f)).padding(horizontal = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
