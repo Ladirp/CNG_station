@@ -204,7 +204,11 @@ private fun CalibrationSection(data: AppData, save: (SharedSettings) -> Unit) {
                 "Vliv teploty se spočítá ze tří kalibrací, mezi kterými je rozdíl teplot aspoň 8 °C.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (cal.clockFactor != 1.0) ValueRow("1 motohodina trvá ve skutečnosti", cal.clockFactor.duration())
+            val timed = data.finished.count { it.readAtStop && it.hours != null }
+            ValueRow(
+                "1 motohodina trvá ve skutečnosti",
+                if (timed == 0) "zatím neměřeno" else "${cal.clockFactor.duration()} (z $timed plnění)",
+            )
             Text("Jak dlouho trvá natankovat", style = MaterialTheme.typography.titleSmall)
             listOf(1.0, 5.0, 10.0, 15.0, 20.0).forEach { kg ->
                 ValueRow("${kg.fmt(0)} kg (${(kg / s.kgPerM3).fmt(1)} m³)", cal.hoursFor(kg, s.kgPerM3).duration())

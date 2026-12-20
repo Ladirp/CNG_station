@@ -75,6 +75,8 @@ data class Session(
     val gasEnd: Double? = null,
     /** Only the compressor was drawing gas, so the gas meter can be trusted and used for calibration. */
     val calibration: Boolean = false,
+    /** The last reading was made right after the compressor stopped, so start to end is the real run time. */
+    val readAtStop: Boolean = false,
     /** Prices valid when the refuelling ended, so later price changes do not rewrite history. */
     val pricePerM3: Double? = null,
     val electricityPrice: Double? = null,

@@ -135,8 +135,13 @@ class LogicTest {
     @Test fun stopIsWorkedOutFromCalibratedClock() {
         val c = calibration(listOf(
             Session("k", "alda", "caddy", at(5, 10, 0), at(5, 11, 6), hoursStart = 1.0, hoursEnd = 2.0, gasStart = 0.0, gasEnd = 10.0, calibration = true),
+            // Read right at the stop although the boiler ran: counts for time, not for the gas rate.
+            Session("t", "alda", "caddy", at(6, 10, 0), at(6, 12, 12), hoursStart = 2.0, hoursEnd = 4.0, gasStart = 10.0, gasEnd = 40.0, readAtStop = true),
+            // Read hours later: ignored for time.
+            Session("l", "alda", "caddy", at(7, 10, 0), at(7, 20, 0), hoursStart = 4.0, hoursEnd = 5.0),
         ))!!
         assertEquals(1.1, c.clockFactor, 1e-9)
+        assertEquals(10.0, c.m3PerHour, 1e-9)
         assertEquals(1.1, c.hoursFor(7.14, 0.714), 1e-9)
         // Started 11:10, the meter ran 3 h = 3 h 18 min real, so the stop was 14:28: 12:10-14:28 is low tariff
         // although the reading was done at 20:00.

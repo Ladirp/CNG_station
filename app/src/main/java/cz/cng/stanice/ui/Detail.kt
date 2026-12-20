@@ -84,6 +84,7 @@ fun DetailScreen(repo: Repo?, data: AppData, s: Session, onSave: (Session) -> Un
                 ValueRow("Motohodiny", "${s.hoursStart?.fmt(2, 0) ?: "—"} → ${s.hoursEnd?.fmt(2, 0) ?: "—"} h")
                 ValueRow("Plynoměr", "${s.gasStart?.fmt(3, 0) ?: "—"} → ${s.gasEnd?.fmt(3, 0) ?: "—"} m³")
                 ValueRow("Kalibrační plnění", if (s.calibration) "ano" else "ne")
+        if (s.endedAt != null) ValueRow("Odečet hned po vypnutí", if (s.readAtStop) "ano" else "ne")
         s.temperature?.let { ValueRow("Venkovní teplota", it.celsius()) }
                 s.odometerKm?.let { ValueRow("Tachometr", "$it km") }
                 if (s.note.isNotBlank()) Text(s.note)
@@ -213,6 +214,7 @@ private fun EditDialog(s: Session, onDismiss: () -> Unit, onSave: (Session) -> U
     var to by remember { mutableStateOf(s.endedAt?.editTime() ?: "") }
     var temp by remember { mutableStateOf(s.temperature.edit()) }
     var cal by remember { mutableStateOf(s.calibration) }
+    var atStop by remember { mutableStateOf(s.readAtStop) }
     // Unchanged text keeps the exact time including seconds.
     val start = if (from == s.startedAt.editTime()) s.startedAt else from.parseTime()
     val end = if (to == s.endedAt?.editTime()) s.endedAt else to.parseTime()
@@ -235,7 +237,8 @@ private fun EditDialog(s: Session, onDismiss: () -> Unit, onSave: (Session) -> U
                 NumberField("Tachometr", km, { km = it.filter(Char::isDigit).take(7) }, unit = "km", integer = true)
                 OutlinedTextField(temp, { temp = it }, label = { Text("Venkovní teplota °C") }, singleLine = true, isError = temp.isNotBlank() && temp.temp() == null)
                 OutlinedTextField(note, { note = it }, label = { Text("Poznámka") })
-                SwitchRow("Kalibrační plnění", cal) { cal = it }
+                SwitchRow("Kalibrační plnění (jen kompresor na plynoměru)", cal) { cal = it }
+                if (s.endedAt != null) SwitchRow("Odečet hned po vypnutí", atStop) { atStop = it }
             }
         },
         confirmButton = {
@@ -245,7 +248,7 @@ private fun EditDialog(s: Session, onDismiss: () -> Unit, onSave: (Session) -> U
                         s.copy(
                             startedAt = start!!, endedAt = if (s.endedAt == null) null else end,
                             hoursStart = h1.num(), hoursEnd = h2.num(), gasStart = g1.num(), gasEnd = g2.num(),
-                            odometerKm = km.toIntOrNull(), note = note.trim(), calibration = cal, temperature = temp.temp(),
+                            odometerKm = km.toIntOrNull(), note = note.trim(), calibration = cal, readAtStop = atStop, temperature = temp.temp(),
                         ),
                     )
                 },

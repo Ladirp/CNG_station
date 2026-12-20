@@ -97,6 +97,7 @@ fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: Stri
         mutableStateOf(data.settings.vehicles.find { it.id == (session?.vehicleId ?: person.defaultVehicleId) } ?: data.settings.vehicles.first())
     }
     var calibration by remember { mutableStateOf(session?.calibration ?: false) }
+    var atStop by remember { mutableStateOf(false) }
     var odometer by remember { mutableStateOf("") }
     var temperature by remember { mutableStateOf(session?.temperature.edit()) }
     var temperatureNote by remember { mutableStateOf<String?>(null) }
@@ -190,7 +191,7 @@ fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: Stri
                         Column {
                             Text("Kalibrační plnění")
                             Text(
-                                "Jen když neběží kotel ani jiný spotřebič na plyn. Konec vyfoťte hned, jak se kompresor vypne, aby šla změřit i doba plnění.",
+                                "Jen když během plnění neběží kotel ani jiný spotřebič na plyn. Z plynoměru se pak určí výkon kompresoru.",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -210,11 +211,20 @@ fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: Stri
                     OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Poznámka") })
                 }
             }
-            if (ending && !calibration) {
-                Text(
-                    "Kdy se kompresor vypnul, se dopočítá z času startu a motohodin. Odečet proto může být klidně později.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            if (ending) {
+                Section {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(atStop, { atStop = it })
+                        Column {
+                            Text("Odečítám hned po vypnutí kompresoru")
+                            Text(
+                                if (atStop) "Doba plnění se použije pro kalibraci času."
+                                else "Nevadí. Kdy se kompresor vypnul, se dopočítá z času startu a motohodin.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
             }
             if (problem != null) Text(problem, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             Button(
@@ -233,7 +243,7 @@ fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: Stri
                                 Session(id, person.id, vehicle.id, start, hoursStart = hours.value, gasStart = gas.value, calibration = calibration, photos = photos)
                             } else {
                                 session.copy(
-                                    endedAt = stop, hoursEnd = hours.value, gasEnd = gas.value, calibration = calibration,
+                                    endedAt = stop, readAtStop = atStop, hoursEnd = hours.value, gasEnd = gas.value, calibration = calibration,
                                     odometerKm = odometer.toIntOrNull(), temperature = temperature.temp(), note = note.trim(), photos = session.photos + photos,
                                     pricePerM3 = data.settings.pricePerM3, electricityPrice = data.settings.electricityPrice,
                                     electricityPriceLow = data.settings.electricityPriceLow, lowHours = data.settings.lowHours,

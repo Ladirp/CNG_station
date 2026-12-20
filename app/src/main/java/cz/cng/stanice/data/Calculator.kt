@@ -51,11 +51,13 @@ data class Calibration(
 
 /** Weighted by run time, so long fillings count more than short ones with a rounded hour meter. */
 fun calibration(sessions: List<Session>): Calibration? {
-    val points = sessions.filter { !it.deleted && it.calibration && it.hours != null && it.gas != null }
+    val live = sessions.filter { !it.deleted }
+    // Any refuelling read right at the stop tells how long one hour of the meter really takes.
+    val timed = live.filter { it.readAtStop && it.hours != null && it.clockHours != null }
+    val factor = if (timed.isEmpty()) 1.0 else timed.sumOf { it.clockHours!! } / timed.sumOf { it.hours!! }
+    val points = live.filter { it.calibration && it.hours != null && it.gas != null }
     if (points.isEmpty()) return null
     val hours = points.sumOf { it.hours!! }
-    val timed = points.filter { it.clockHours != null }
-    val factor = if (timed.isEmpty()) 1.0 else timed.sumOf { it.clockHours!! } / timed.sumOf { it.hours!! }
     // A reading made long after the stop would spoil the ratio, such a value is not trusted.
     // Weighted straight line through (temperature, m³/h) once calibrations cover at least 8 °C.
     val warm = points.filter { it.temperature != null }
