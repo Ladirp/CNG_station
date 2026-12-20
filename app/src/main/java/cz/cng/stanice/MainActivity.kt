@@ -185,7 +185,7 @@ private fun UpdateDialog(release: Release, onClose: () -> Unit) {
     }
     AlertDialog(
         onDismissRequest = { if (progress == null) onClose() },
-        title = { Text("Nová verze ${release.versionName}") },
+        title = { Text("Nová verze ver.${release.versionName}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(release.notes.ifBlank { "Je k dispozici novější verze aplikace." })

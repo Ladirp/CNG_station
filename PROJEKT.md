@@ -5,7 +5,7 @@ Android aplikace pro záznam a vyhodnocení tankování CNG z domácí plnicí s
 **Stažení:** https://github.com/Ladirp/CNG_station/releases/latest
 
 ## Stav
-Verze 1.x: první vydání, čeká na vyzkoušení v telefonu a první kalibraci.
+ver.0.1: první vydání, čeká na vyzkoušení v telefonu a první kalibraci.
 
 ## Jak se počítá
 - m³ = plynoměr (kalibrační plnění), jinak motohodiny × výkon z kalibrace; do první kalibrace odhad z katalogu.
@@ -25,7 +25,7 @@ Toto úložiště je veřejné, data z tankování sem nepatří (`data-zaloha` 
 ## Sestavení
 - Kotlin, Jetpack Compose, Gradle 8.14.3, JDK 21 (ne 25), Android SDK v `C:\Android`.
 - `gradlew testDebugUnitTest assembleRelease`; náhledy obrazovek vzniknou v `app/build/screens`.
-- Push do `main` spustí GitHub Actions a vydá APK pod značkou `Latest&Greatest`. `versionCode` = 100 + číslo běhu.
+- Push do `main` spustí GitHub Actions a vydá APK pod značkou `Latest&Greatest`. `versionCode` = 100 + číslo běhu, verze pro lidi je `ver.0.N`, kde N = číslo běhu − 1 (každé vydání o jedničku víc).
 - Podpis: `app/cng-debug.keystore` je v repozitáři, aby šly verze instalovat přes sebe. Vlastní klíč lze dodat přes `SIGNING_*` secrets.
 
 ## Zdroje výchozích hodnot (20. 12. 2026)
@@ -34,4 +34,5 @@ Toto úložiště je veřejné, data z tankování sem nepatří (`data-zaloha` 
 - Nádrže Octavia 15 kg a Caddy 26 kg jsou odhad, slouží jen k upozornění na překlep.
 
 ## Deník
-- 2026-12-20: založení projektu, první verze.
+- 2026-12-20: založení projektu, první verze (vydaná ještě jako 1.1).
+- 2026-12-20: číslování verzí změněno na ver.0.1, 0.2, …

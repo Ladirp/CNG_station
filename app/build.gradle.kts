@@ -16,7 +16,8 @@ android {
         minSdk = 28
         targetSdk = 35
         versionCode = 100 + buildNumber
-        versionName = "1.$buildNumber"
+        // Run 1 was published as 1.1, so ver.0.1 starts at run 2. versionCode keeps growing.
+        versionName = "0.${maxOf(buildNumber - 1, 0)}"
         ndk { abiFilters += "arm64-v8a" }
         buildConfigField("String", "UPDATE_REPO", "\"Ladirp/CNG_station\"")
     }

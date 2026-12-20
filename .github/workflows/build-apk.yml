@@ -51,9 +51,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           CODE=$((100 + BUILD_NUMBER))
-          NAME="1.$BUILD_NUMBER"
+          NAME="0.$((BUILD_NUMBER - 1))"
           CHANGE=$(git log -1 --pretty=%s)
-          NOTES=$(printf 'CNG stanice v%s\n\n%s\n\nversionCode: %s\nversionName: %s\n' "$NAME" "$CHANGE" "$CODE" "$NAME")
+          NOTES=$(printf 'CNG stanice ver.%s\n\n%s\n\nversionCode: %s\nversionName: %s\n' "$NAME" "$CHANGE" "$CODE" "$NAME")
           gh release delete "Latest&Greatest" --yes --cleanup-tag || true
           gh release create "Latest&Greatest" CNG_stanice.apk \
-            --target "$GITHUB_SHA" --title "CNG stanice v$NAME" --notes "$NOTES" --latest
+            --target "$GITHUB_SHA" --title "CNG stanice ver.$NAME" --notes "$NOTES" --latest

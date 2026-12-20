@@ -64,7 +64,7 @@ fun SettingsScreen(data: AppData, local: LocalPrefs, act: SettingsActions, modif
         BackupSection(local, act)
         Section("Aplikace") {
             SwitchRow("Barvy podle telefonu", local.dynamicColor, act.setDynamic)
-            ValueRow("Verze", BuildConfig.VERSION_NAME)
+            ValueRow("Verze", "ver." + BuildConfig.VERSION_NAME)
             OutlinedButton(act.checkUpdate, Modifier.fillMaxWidth()) { Text("Zkontrolovat aktualizaci") }
             OutlinedButton(act.invite, Modifier.fillMaxWidth()) { Text("Pozvat (poslat odkaz na aplikaci)") }
         }
