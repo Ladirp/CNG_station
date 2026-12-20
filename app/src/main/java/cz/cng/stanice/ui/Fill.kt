@@ -173,7 +173,7 @@ fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: Stri
                         Column {
                             Text("Kalibrační plnění")
                             Text(
-                                "Zaškrtněte, jen když během plnění neběží kotel ani jiný spotřebič na plyn.",
+                                "Jen když neběží kotel ani jiný spotřebič na plyn. Konec vyfoťte hned, jak se kompresor vypne, aby šla změřit i doba plnění.",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -187,6 +187,12 @@ fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: Stri
                     OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Poznámka") })
                 }
             }
+            if (ending && !calibration) {
+                Text(
+                    "Kdy se kompresor vypnul, se dopočítá z času startu a motohodin. Odečet proto může být klidně později.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (problem != null) Text(problem, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             Button(
                 onClick = {
@@ -194,15 +200,20 @@ fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: Stri
                     scope.launch {
                         val id = session?.id ?: UUID.randomUUID().toString()
                         val photos = withContext(Dispatchers.IO) { storePhotos(repo, id, listOf(hours, gas)) }
+                        // The photo says when it happened, the button may be pressed later.
+                        val times = listOfNotNull(hours.shot?.takenAt, gas.shot?.takenAt)
                         val now = System.currentTimeMillis()
+                        val start = times.minOrNull() ?: now
+                        val stop = (times.maxOrNull() ?: now).takeIf { it > (session?.startedAt ?: 0) } ?: now
                         repo.save(
                             if (session == null) {
-                                Session(id, person.id, vehicle.id, now, hoursStart = hours.value, gasStart = gas.value, calibration = calibration, photos = photos)
+                                Session(id, person.id, vehicle.id, start, hoursStart = hours.value, gasStart = gas.value, calibration = calibration, photos = photos)
                             } else {
                                 session.copy(
-                                    endedAt = now, hoursEnd = hours.value, gasEnd = gas.value, calibration = calibration,
+                                    endedAt = stop, hoursEnd = hours.value, gasEnd = gas.value, calibration = calibration,
                                     odometerKm = odometer.toIntOrNull(), note = note.trim(), photos = session.photos + photos,
                                     pricePerM3 = data.settings.pricePerM3, electricityPrice = data.settings.electricityPrice,
+                                    electricityPriceLow = data.settings.electricityPriceLow, lowHours = data.settings.lowHours,
                                     pumpPrice = data.settings.pumpPrice,
                                 )
                             },

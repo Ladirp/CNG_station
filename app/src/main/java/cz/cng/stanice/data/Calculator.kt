@@ -18,6 +18,8 @@ data class Result(
     val kwh: Double,
     val gasCost: Double?,
     val electricityCost: Double?,
+    /** Part of the electricity taken in the low tariff, 0 to 1. */
+    val lowShare: Double,
     val stationCost: Double?,
     val pumpCost: Double?,
 ) {
@@ -28,14 +30,26 @@ data class Result(
     val fullCost: Double? get() = runningCost?.let { it + (stationCost ?: 0.0) }
 }
 
-data class Calibration(val m3PerHour: Double, val count: Int, val totalHours: Double)
+data class Calibration(
+    val m3PerHour: Double,
+    val count: Int,
+    val totalHours: Double,
+    /** Real hours per hour-meter hour, from calibrations read right at start and stop. 1 until known. */
+    val clockFactor: Double = 1.0,
+) {
+    /** Real time needed for [kg]. */
+    fun hoursFor(kg: Double, kgPerM3: Double) = kg / kgPerM3 / m3PerHour * clockFactor
+}
 
 /** Weighted by run time, so long fillings count more than short ones with a rounded hour meter. */
 fun calibration(sessions: List<Session>): Calibration? {
     val points = sessions.filter { !it.deleted && it.calibration && it.hours != null && it.gas != null }
     if (points.isEmpty()) return null
     val hours = points.sumOf { it.hours!! }
-    return Calibration(points.sumOf { it.gas!! } / hours, points.size, hours)
+    val timed = points.filter { it.clockHours != null }
+    val factor = if (timed.isEmpty()) 1.0 else timed.sumOf { it.clockHours!! } / timed.sumOf { it.hours!! }
+    // A reading made long after the stop would spoil the ratio, such a value is not trusted.
+    return Calibration(points.sumOf { it.gas!! } / hours, points.size, hours, factor.takeIf { it in 0.8..1.25 } ?: 1.0)
 }
 
 fun AppData.calibration() = calibration(sessions)
@@ -52,14 +66,23 @@ fun compute(s: Session, settings: SharedSettings, calibration: Calibration?): Re
     }
     val kg = m3 * settings.kgPerM3
     val runHours = hours ?: (m3 / (calibration?.m3PerHour ?: settings.nominalM3PerHour))
+    // The person starts the compressor, it stops by itself and the last reading may come much later,
+    // so the stop is worked out from the start and the hour meter, never from the end photo.
+    val runClock = runHours * (calibration?.clockFactor ?: 1.0)
     val kwh = runHours * settings.motorKw
+    // The compressor stops by itself when the tank is full, so it runs from the start only as long as its hour meter says.
+    val runEnd = (s.startedAt + (runClock * 3_600_000).toLong()).let { if (s.endedAt != null && s.endedAt > s.startedAt) minOf(it, s.endedAt) else it }
+    val high = s.electricityPrice ?: settings.electricityPrice
+    val low = if (s.electricityPrice != null) s.electricityPriceLow else settings.electricityPriceLow
+    val share = if (low == null) 0.0 else (s.lowHours ?: settings.lowHours).lowShare(s.startedAt, runEnd)
     return Result(
         m3 = m3,
         kg = kg,
         method = method,
         kwh = kwh,
         gasCost = (s.pricePerM3 ?: settings.pricePerM3)?.let { it * m3 },
-        electricityCost = (s.electricityPrice ?: settings.electricityPrice)?.let { it * kwh },
+        electricityCost = high?.let { kwh * (it * (1 - share) + (low ?: it) * share) },
+        lowShare = share,
         stationCost = settings.stationCostPerKg?.let { it * kg },
         pumpCost = (s.pumpPrice ?: settings.pumpPrice)?.let { it * kg },
     )
@@ -120,6 +143,7 @@ data class Totals(
     val kg: Double = 0.0,
     val hours: Double = 0.0,
     val kwh: Double = 0.0,
+    val lowKwh: Double = 0.0,
     val gasCost: Double = 0.0,
     val electricityCost: Double = 0.0,
     val stationCost: Double = 0.0,
@@ -154,6 +178,7 @@ fun AppData.totals(period: Period?, filter: (Session) -> Boolean = { true }): To
                 kg = t.kg + (r?.kg ?: 0.0),
                 hours = t.hours + (s.hours ?: 0.0),
                 kwh = t.kwh + (r?.kwh ?: 0.0),
+                lowKwh = t.lowKwh + (r?.let { it.kwh * it.lowShare } ?: 0.0),
                 gasCost = t.gasCost + (r?.gasCost ?: 0.0),
                 electricityCost = t.electricityCost + if (priced) r?.electricityCost ?: 0.0 else 0.0,
                 stationCost = t.stationCost + if (priced) r?.stationCost ?: 0.0 else 0.0,

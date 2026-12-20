@@ -5,12 +5,14 @@ Android aplikace pro záznam a vyhodnocení tankování CNG z domácí plnicí s
 **Stažení:** https://github.com/Ladirp/CNG_station/releases/latest
 
 ## Stav
-ver.0.3: pozvánky a živé čtení číslic, čeká na vyzkoušení v telefonu a první kalibraci.
+ver.0.4: dva tarify elektřiny a doba plnění, čeká na vyzkoušení v telefonu a první kalibraci.
 
 ## Jak se počítá
 - m³ = plynoměr (kalibrační plnění), jinak motohodiny × výkon z kalibrace; do první kalibrace odhad z katalogu.
 - Výkon z kalibrace = součet m³ / součet motohodin všech kalibračních plnění.
 - kg = m³ × 0,714 (lze změnit v nastavení).
+- Elektřina: vysoký a nízký tarif (výchozí NT 0:00–5:07 a 12:10–15:07). Kompresor běží od času první fotky tak dlouho, kolik ukážou motohodiny, z toho se určí podíl NT.
+- Čas začátku a konce se bere z fotky (z galerie podle EXIF), ne z ťuknutí na tlačítko.
 - Cena = plyn + elektřina (hodiny × příkon) + podíl stanice ((pořizovací cena / životnost + servis) / kg za rok).
 - Ceny se k tankování uloží při ukončení, pozdější změna ceny historii nemění.
 - Účet Host: ukazuje částku k zaplacení, do návratnosti stanice se nepočítá.
@@ -44,3 +46,4 @@ ML Kit v telefonu: živý obraz i fotka, čtyři úpravy kontrastu, kontrola pod
 - 2026-12-20: číslování verzí změněno na ver.0.1, 0.2, …
 - 2026-12-20: ver.0.2, nový vzhled ve světlém i tmavém režimu a přepínač režimu v nastavení.
 - 2026-12-20: ver.0.3, pozvánka odkazem, přidání uživatele, čtení číslic z živého obrazu.
+- 2026-12-20: ver.0.4, dva tarify elektřiny, čas z fotek, doba plnění v kalibraci a odhad během plnění.

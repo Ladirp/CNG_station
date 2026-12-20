@@ -36,6 +36,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import cz.cng.stanice.data.AppData
@@ -44,11 +46,14 @@ import cz.cng.stanice.data.Period
 import cz.cng.stanice.data.PeriodKind
 import cz.cng.stanice.data.Session
 import cz.cng.stanice.data.calibration
+import cz.cng.stanice.data.isLow
 import cz.cng.stanice.data.totals
 import cz.cng.stanice.dateTime
+import cz.cng.stanice.duration
 import cz.cng.stanice.fmt
 import cz.cng.stanice.kc
 import java.time.LocalDate
+import kotlinx.coroutines.delay
 
 @Composable
 fun HomeScreen(
@@ -59,15 +64,22 @@ fun HomeScreen(
     onOpen: (Session) -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    now: Long = System.currentTimeMillis(),
 ) {
     val s = data.settings
+    val clock by produceState(now) {
+        while (true) {
+            delay(30_000)
+            value = System.currentTimeMillis()
+        }
+    }
     Column(
         modifier.verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // A running refuelling goes first, ending it is the next thing to do.
-        data.runningSessions.forEach { RunningCard(data, it, { onEnd(it) }, { onOpen(it) }) }
-        CostCard(data)
+        data.runningSessions.forEach { RunningCard(data, it, clock, { onEnd(it) }, { onOpen(it) }) }
+        CostCard(data, clock)
         if (data.runningSessions.isEmpty()) {
             Button(onStart, Modifier.fillMaxWidth().height(64.dp), shape = MaterialTheme.shapes.large) {
                 Icon(Icons.Filled.LocalGasStation, null)
@@ -102,13 +114,25 @@ fun HomeScreen(
 }
 
 @Composable
-private fun RunningCard(data: AppData, s: Session, onEnd: () -> Unit, onOpen: () -> Unit) {
+private fun RunningCard(data: AppData, s: Session, now: Long, onEnd: () -> Unit, onOpen: () -> Unit) {
     Section("Probíhá plnění", icon = Icons.Filled.LocalGasStation) {
         Text("${data.person(s.personId)} · ${data.vehicle(s.vehicleId)}", style = MaterialTheme.typography.bodyLarge)
         ValueRow("Začátek", s.startedAt.dateTime())
         s.hoursStart?.let { ValueRow("Motohodiny na začátku", "${it.fmt(2, 0)} h") }
         s.gasStart?.let { ValueRow("Plynoměr na začátku", "${it.fmt(3, 0)} m³") }
-        LinearProgressIndicator(Modifier.fillMaxWidth())
+        val elapsed = ((now - s.startedAt) / 3_600_000.0).coerceAtLeast(0.0)
+        val cal = data.calibration()
+        // m³ per real hour.
+        val rate = (cal?.m3PerHour ?: data.settings.nominalM3PerHour) / (cal?.clockFactor ?: 1.0)
+        val tank = data.settings.vehicles.find { it.id == s.vehicleId }?.tankKg?.takeIf { it > 0 }
+        val kg = (elapsed * rate * data.settings.kgPerM3).let { if (tank != null) minOf(it, tank) else it }
+        ValueRow("Plní se", elapsed.duration())
+        ValueRow("Odhadem natankováno", "${kg.fmt(1)} kg", strong = true)
+        if (tank != null) {
+            LinearProgressIndicator({ (kg / tank).toFloat() }, Modifier.fillMaxWidth().height(8.dp), drawStopIndicator = {})
+            Text("Prázdná nádrž (${tank.fmt(1, 0)} kg) se plní asi ${(tank / data.settings.kgPerM3 / rate).duration()}.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Button(onEnd, Modifier.fillMaxWidth().height(56.dp)) { Text("Ukončit plnění") }
         TextButton(onOpen) { Text("Upravit nebo zrušit") }
     }
@@ -116,11 +140,12 @@ private fun RunningCard(data: AppData, s: Session, onEnd: () -> Unit, onOpen: ()
 
 /** What one kilogram really costs now compared with the filling station. */
 @Composable
-private fun CostCard(data: AppData) {
+private fun CostCard(data: AppData, now: Long) {
     val s = data.settings
     val gas = s.pricePerM3?.div(s.kgPerM3)
     val rate = data.calibration()?.m3PerHour ?: s.nominalM3PerHour
-    val electricity = s.electricityPrice?.let { it * s.motorKw / rate / s.kgPerM3 }
+    val low = s.electricityPriceLow != null && s.lowHours.isLow(now)
+    val electricity = (if (low) s.electricityPriceLow else s.electricityPrice)?.let { it * s.motorKw / rate / s.kgPerM3 }
     val station = s.stationCostPerKg
     val soft = Color.White.copy(alpha = 0.78f)
     Column(
@@ -147,7 +172,7 @@ private fun CostCard(data: AppData) {
         }
         val parts = listOf(
             Triple("Plyn", gas, Color.White),
-            Triple("Elektřina", electricity, Color(0xFFFFC27D)),
+            Triple(if (s.electricityPriceLow == null) "Elektřina" else if (low) "Elektřina, teď nízký tarif" else "Elektřina, teď vysoký tarif", electricity, Color(0xFFFFC27D)),
             Triple("Stanice a servis", station, Color(0xFF6FD2F3)),
         )
         Row(Modifier.fillMaxWidth().padding(top = 4.dp).height(10.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {

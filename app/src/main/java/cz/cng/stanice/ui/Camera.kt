@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -79,10 +80,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 import java.util.concurrent.Executors
 
 /** A taken photo: the whole picture for the archive and the part inside the frame for reading digits. */
-class Shot(val full: Bitmap, val digits: Bitmap)
+class Shot(val full: Bitmap, val digits: Bitmap, val takenAt: Long)
 
 private const val FRAME_W = 0.84f
 private const val FRAME_H = 0.16f
@@ -101,9 +107,9 @@ private fun Bitmap.inFrame() = Bitmap.createBitmap(
     (width * FRAME_W).toInt(), (height * FRAME_H).toInt(),
 )
 
-private fun ImageProxy.toShot(): Shot {
+private fun ImageProxy.toShot(takenAt: Long): Shot {
     val view = visible()
-    return Shot(view.limit(1600), view.inFrame().limit(1400))
+    return Shot(view.limit(1600), view.inFrame().limit(1400), takenAt)
 }
 
 fun Bitmap.limit(max: Int): Bitmap {
@@ -116,6 +122,17 @@ private fun load(context: Context, uri: Uri): Bitmap =
         d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         d.setTargetSampleSize((maxOf(info.size.width, info.size.height) / 2000).coerceAtLeast(1))
     }
+
+/** When a picture from the gallery was taken. */
+private fun photoTime(context: Context, uri: Uri): Long? = try {
+    context.contentResolver.openInputStream(uri)?.use { ExifInterface(it).getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL) }?.let {
+        LocalDateTime.parse(it, DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss")).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    }?.takeIf { it <= System.currentTimeMillis() }
+} catch (e: IOException) {
+    null
+} catch (e: DateTimeParseException) {
+    null
+}
 
 fun savePhoto(dir: File, name: String, image: Bitmap) {
     File(dir, name).outputStream().use { image.compress(Bitmap.CompressFormat.JPEG, 80, it) }
@@ -140,8 +157,11 @@ fun CameraScreen(title: String, kind: MeterKind, last: Double?, onShot: (Shot, D
             busy = true
             scope.launch {
                 try {
-                    val image = withContext(Dispatchers.IO) { load(context, uri) }
-                    onShot(Shot(image.limit(1600), image), null)
+                    val shot = withContext(Dispatchers.IO) {
+                        val image = load(context, uri)
+                        Shot(image.limit(1600), image, photoTime(context, uri) ?: System.currentTimeMillis())
+                    }
+                    onShot(shot, null)
                 } catch (e: Exception) {
                     error = "Fotku se nepodařilo otevřít"
                     busy = false
@@ -164,10 +184,12 @@ fun CameraScreen(title: String, kind: MeterKind, last: Double?, onShot: (Shot, D
         controller.takePicture(
             ContextCompat.getMainExecutor(context),
             object : ImageCapture.OnImageCapturedCallback() {
+                private val takenAt = System.currentTimeMillis()
+
                 override fun onCaptureSuccess(image: ImageProxy) {
                     scope.launch {
                         try {
-                            onShot(withContext(Dispatchers.Default) { image.use { it.toShot() } }, value)
+                            onShot(withContext(Dispatchers.Default) { image.use { it.toShot(takenAt) } }, value)
                         } catch (e: Exception) {
                             error = "Fotku se nepodařilo zpracovat"
                             busy = false

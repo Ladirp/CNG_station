@@ -40,7 +40,9 @@ import cz.cng.stanice.data.PriceMode
 import cz.cng.stanice.data.SharedSettings
 import cz.cng.stanice.data.ThemeMode
 import cz.cng.stanice.data.calibration
+import cz.cng.stanice.data.parseLowHours
 import cz.cng.stanice.dateTime
+import cz.cng.stanice.duration
 import cz.cng.stanice.edit
 import cz.cng.stanice.fmt
 import cz.cng.stanice.num
@@ -100,8 +102,11 @@ private fun PriceSection(s: SharedSettings, save: (SharedSettings) -> Unit) {
     var gas by remember(s) { mutableStateOf(s.price.edit()) }
     var heat by remember(s) { mutableStateOf(s.kwhPerM3.edit()) }
     var el by remember(s) { mutableStateOf(s.electricityPrice.edit()) }
+    var elLow by remember(s) { mutableStateOf(s.electricityPriceLow.edit()) }
+    var hours by remember(s) { mutableStateOf(s.lowHours.joinToString(", ")) }
+    val low = parseLowHours(hours)
     val summary = if (s.price == null || s.electricityPrice == null) "Chybí cena plynu nebo elektřiny"
-    else "Plyn ${s.price.fmt(2, 0)} ${if (s.priceMode == PriceMode.PER_KWH) "Kč/kWh" else "Kč/m³"} · elektřina ${s.electricityPrice.fmt(2, 0)} Kč/kWh"
+    else "Plyn ${s.price.fmt(2, 0)} ${if (s.priceMode == PriceMode.PER_KWH) "Kč/kWh" else "Kč/m³"} · elektřina ${s.electricityPrice.fmt(2, 0)}${s.electricityPriceLow?.let { " / " + it.fmt(2, 0) } ?: ""} Kč/kWh"
     FoldSection("Ceny od dodavatele", summary, Icons.Filled.Payments, open = s.price == null) {
         Choice(PriceMode.entries, mode, { if (it == PriceMode.PER_KWH) "Plyn v Kč/kWh" else "Plyn v Kč/m³" }) { mode = it }
         NumberField("Cena plynu", gas, { gas = it }, unit = if (mode == PriceMode.PER_KWH) "Kč/kWh" else "Kč/m³",
@@ -109,14 +114,19 @@ private fun PriceSection(s: SharedSettings, save: (SharedSettings) -> Unit) {
         if (mode == PriceMode.PER_KWH) {
             NumberField("Energie v 1 m³ plynu", heat, { heat = it }, unit = "kWh/m³", hint = "Přepočet z faktury, obvykle kolem 10,6.")
         }
-        NumberField("Cena elektřiny", el, { el = it }, unit = "Kč/kWh", hint = "Včetně DPH a distribuce.")
+        NumberField("Elektřina, vysoký tarif", el, { el = it }, unit = "Kč/kWh", hint = "Včetně DPH a distribuce.")
+        NumberField("Elektřina, nízký tarif", elLow, { elLow = it }, unit = "Kč/kWh", hint = "Nechte prázdné, pokud máte jen jednu cenu.")
+        OutlinedTextField(
+            hours, { hours = it }, Modifier.fillMaxWidth(), label = { Text("Hodiny nízkého tarifu") }, isError = low == null,
+            supportingText = { Text(if (low == null) "Pište například 12:10-15:07, 0:00-5:07" else "Mimo tyto hodiny platí vysoký tarif.") },
+        )
         Text(
             "Nová cena platí pro další tankování. Starší záznamy si nechají cenu, za kterou vznikly.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Button(
-            { save(s.copy(priceMode = mode, price = gas.num(), kwhPerM3 = heat.num()?.takeIf { it > 0 } ?: s.kwhPerM3, electricityPrice = el.num())) },
-            Modifier.fillMaxWidth(), enabled = ok(gas, heat, el),
+            { save(s.copy(priceMode = mode, price = gas.num(), kwhPerM3 = heat.num()?.takeIf { it > 0 } ?: s.kwhPerM3, electricityPrice = el.num(), electricityPriceLow = elLow.num(), lowHours = low!!)) },
+            Modifier.fillMaxWidth(), enabled = ok(gas, heat, el, elLow) && low != null,
         ) { Text("Uložit ceny") }
     }
 }
@@ -179,7 +189,18 @@ private fun CalibrationSection(data: AppData, save: (SharedSettings) -> Unit) {
     FoldSection("Kalibrace", cal?.let { "${it.m3PerHour.fmt(2)} m³/h z ${it.count} plnění" } ?: "Zatím odhad podle katalogu", Icons.Filled.Tune) {
         if (cal != null) {
             ValueRow("Skutečný výkon", "${cal.m3PerHour.fmt(2)} m³ za hodinu", strong = true)
-            ValueRow("Z kalibračních plnění", "${cal.count}× (${cal.totalHours.fmt(1)} h)")
+            ValueRow("Z kalibračních plnění", "${cal.count}× (${cal.totalHours.duration()})")
+            if (cal.clockFactor != 1.0) ValueRow("1 motohodina trvá ve skutečnosti", cal.clockFactor.duration())
+            Text("Jak dlouho trvá natankovat", style = MaterialTheme.typography.titleSmall)
+            listOf(1.0, 5.0, 10.0, 15.0, 20.0).forEach { kg ->
+                ValueRow("${kg.fmt(0)} kg (${(kg / s.kgPerM3).fmt(1)} m³)", cal.hoursFor(kg, s.kgPerM3).duration())
+            }
+            Text("Jednotlivá kalibrační plnění", style = MaterialTheme.typography.titleSmall)
+            data.finished.filter { it.calibration && it.gas != null && it.hours != null }.take(5).forEach {
+                val clock = it.clockHours?.let { c -> ", mezi odečty ${c.duration()}" } ?: ""
+                ValueRow("${it.startedAt.dateTime()}", "${it.gas!!.fmt(2)} m³")
+                Text("Chod ${it.hours!!.duration()}$clock", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         } else {
             Text("Zatím bez kalibrace. Při plnění vyfoťte na začátku i na konci motohodiny a plynoměr, vypněte kotel a ostatní spotřebiče na plyn a zaškrtněte Kalibrační plnění.")
         }

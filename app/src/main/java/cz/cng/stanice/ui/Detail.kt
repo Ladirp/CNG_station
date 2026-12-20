@@ -42,9 +42,14 @@ import cz.cng.stanice.data.Method
 import cz.cng.stanice.data.Repo
 import cz.cng.stanice.data.Result
 import cz.cng.stanice.data.Session
+import cz.cng.stanice.data.calibration
 import cz.cng.stanice.data.compute
 import cz.cng.stanice.dateTime
+import cz.cng.stanice.duration
 import cz.cng.stanice.edit
+import cz.cng.stanice.editTime
+import cz.cng.stanice.parseTime
+import cz.cng.stanice.time
 import cz.cng.stanice.fmt
 import cz.cng.stanice.kc
 import cz.cng.stanice.num
@@ -132,7 +137,12 @@ private fun ResultCard(data: AppData, s: Session, r: Result) {
     Section("Natankováno", icon = Icons.Filled.LocalGasStation) {
         Text("${r.kg.fmt(2)} kg", style = MaterialTheme.typography.displaySmall)
         ValueRow("Objem plynu", "${r.m3.fmt(2)} m³")
-        s.hours?.let { ValueRow("Doba chodu", "${it.fmt(2, 0)} h") }
+        s.hours?.let { ValueRow("Chod podle motohodin", it.duration()) }
+        s.clockHours?.let { ValueRow("Doba mezi odečty", it.duration()) }
+        s.hours?.let { h ->
+            val stop = s.startedAt + (h * (data.calibration()?.clockFactor ?: 1.0) * 3_600_000).toLong()
+            ValueRow("Kompresor se vypnul asi v", stop.time())
+        }
         ValueRow("Určení množství", r.method.label)
         val tank = data.settings.vehicles.find { it.id == s.vehicleId }?.tankKg ?: 0.0
         if (tank > 0 && r.kg > tank * 1.15) {
@@ -146,6 +156,10 @@ private fun CostDetail(data: AppData, r: Result) {
     Section("Náklady", icon = Icons.Filled.Payments) {
         ValueRow("Plyn", r.gasCost?.kc(2) ?: "chybí cena")
         ValueRow("Elektřina (${r.kwh.fmt(1)} kWh)", r.electricityCost?.kc(2) ?: "chybí cena")
+        if (r.electricityCost != null) {
+            val low = (r.lowShare * 100).roundToInt()
+            ValueRow("   v nízkém / vysokém tarifu", "$low % / ${100 - low} %")
+        }
         ValueRow("Podíl stanice a servisu", r.stationCost?.kc(2) ?: "není zadán")
         r.fullCost?.let { full ->
             ValueRow("Celkem", full.kc(2), strong = true)
@@ -192,13 +206,24 @@ private fun EditDialog(s: Session, onDismiss: () -> Unit, onSave: (Session) -> U
     var g2 by remember { mutableStateOf(s.gasEnd.edit()) }
     var km by remember { mutableStateOf(s.odometerKm?.toString() ?: "") }
     var note by remember { mutableStateOf(s.note) }
+    var from by remember { mutableStateOf(s.startedAt.editTime()) }
+    var to by remember { mutableStateOf(s.endedAt?.editTime() ?: "") }
     var cal by remember { mutableStateOf(s.calibration) }
-    val valid = listOf(h1, h2, g1, g2).all { it.isBlank() || it.num() != null }
+    // Unchanged text keeps the exact time including seconds.
+    val start = if (from == s.startedAt.editTime()) s.startedAt else from.parseTime()
+    val end = if (to == s.endedAt?.editTime()) s.endedAt else to.parseTime()
+    val timesOk = start != null && (s.endedAt == null || (end != null && end >= start))
+    val valid = timesOk && listOf(h1, h2, g1, g2).all { it.isBlank() || it.num() != null }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Opravit hodnoty") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(from, { from = it }, label = { Text("Začátek") }, singleLine = true, isError = start == null)
+                if (s.endedAt != null) {
+                    OutlinedTextField(to, { to = it }, label = { Text("Konec") }, singleLine = true, isError = !timesOk,
+                        supportingText = { Text("Podle času se určí tarif elektřiny.") })
+                }
                 NumberField("Motohodiny na začátku", h1, { h1 = it }, unit = "h")
                 NumberField("Motohodiny na konci", h2, { h2 = it }, unit = "h")
                 NumberField("Plynoměr na začátku", g1, { g1 = it }, unit = "m³")
@@ -213,6 +238,7 @@ private fun EditDialog(s: Session, onDismiss: () -> Unit, onSave: (Session) -> U
                 {
                     onSave(
                         s.copy(
+                            startedAt = start!!, endedAt = if (s.endedAt == null) null else end,
                             hoursStart = h1.num(), hoursEnd = h2.num(), gasStart = g1.num(), gasEnd = g2.num(),
                             odometerKm = km.toIntOrNull(), note = note.trim(), calibration = cal,
                         ),

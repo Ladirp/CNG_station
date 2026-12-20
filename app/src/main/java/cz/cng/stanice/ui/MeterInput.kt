@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import cz.cng.stanice.data.MeterKind
+import cz.cng.stanice.dateTime
 import cz.cng.stanice.edit
 import cz.cng.stanice.fmt
 import cz.cng.stanice.num
@@ -68,7 +69,7 @@ fun MeterInput(state: MeterState, last: Double?, onPhoto: () -> Unit) {
             "Stav", state.text, { state.text = it }, unit = state.kind.unit,
             hint = when {
                 state.failed -> "Číslice se nepodařilo přečíst, opište je prosím ručně."
-                state.shot != null && !state.reading -> "Zkontrolujte, že číslo souhlasí s fotkou."
+                state.shot != null && !state.reading -> "Vyfoceno ${state.shot!!.takenAt.dateTime()}. Zkontrolujte, že číslo souhlasí s fotkou."
                 last != null -> "Poslední známý stav: ${last.fmt(3, 0)} ${state.kind.unit}"
                 else -> null
             },

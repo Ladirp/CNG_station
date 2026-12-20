@@ -89,6 +89,7 @@ fun ReportsScreen(data: AppData, onExport: () -> Unit, modifier: Modifier = Modi
         Section("Náklady", icon = Icons.Filled.Payments) {
             ValueRow("Plyn", t.gasCost.kc())
             ValueRow("Elektřina (${t.kwh.fmt(0)} kWh)", t.electricityCost.kc())
+            if (t.lowKwh > 0) ValueRow("   z toho v nízkém tarifu", "${t.lowKwh.fmt(0)} kWh")
             ValueRow("Podíl stanice a servisu", t.stationCost.kc())
             ValueRow("Celkem", t.fullCost.kc(), strong = true)
             if (t.pricedKg > 0 && t.pumpCost > 0) {

@@ -32,7 +32,11 @@ data class SharedSettings(
     val nominalM3PerHour: Double = 10.0,
     /** Electric power drawn by the running station. */
     val motorKw: Double = 4.0,
+    /** High tariff. */
     val electricityPrice: Double? = null,
+    /** Low tariff; null means there is only one price. */
+    val electricityPriceLow: Double? = null,
+    val lowHours: List<LowHours> = DEFAULT_LOW_HOURS,
     val purchasePrice: Double? = null,
     val lifetimeYears: Double = 15.0,
     /** Expected yearly amount, spreads the purchase price and service over the gas. */
@@ -73,6 +77,8 @@ data class Session(
     /** Prices valid when the refuelling ended, so later price changes do not rewrite history. */
     val pricePerM3: Double? = null,
     val electricityPrice: Double? = null,
+    val electricityPriceLow: Double? = null,
+    val lowHours: List<LowHours>? = null,
     val pumpPrice: Double? = null,
     val odometerKm: Int? = null,
     /** What a guest paid. Fixed, so a later calibration does not change a settled amount. */
@@ -85,6 +91,8 @@ data class Session(
 ) {
     val hours: Double? get() = diff(hoursStart, hoursEnd)
     val gas: Double? get() = diff(gasStart, gasEnd)
+    /** Clock time between the first and the last reading. */
+    val clockHours: Double? get() = endedAt?.let { (it - startedAt) / 3_600_000.0 }?.takeIf { it > 0 }
     val running: Boolean get() = endedAt == null && !deleted
 
     private fun diff(a: Double?, b: Double?) = if (a != null && b != null && b > a) b - a else null

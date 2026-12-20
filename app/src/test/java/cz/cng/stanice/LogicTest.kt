@@ -105,6 +105,46 @@ class LogicTest {
         assertTrue((0 until 10).all { shaky.add(if (it % 2 == 0) 1.0 else 2.0) == null })
     }
 
+    private fun at(d: Int, h: Int, m: Int) = LocalDate.of(2026, 12, d).atTime(h, m).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    @Test fun lowTariffHours() {
+        val low = parseLowHours("12:10 - 15:07, 24:00-5:07")!!
+        assertEquals(DEFAULT_LOW_HOURS, low)
+        assertEquals(listOf(LowHours(1320, 1440), LowHours(0, 120)).sortedBy { it.from }, parseLowHours("22:00-2:00"))
+        assertNull(parseLowHours("12-15"))
+        assertTrue(low.isLow(at(1, 12, 10))); assertFalse(low.isLow(at(1, 15, 7))); assertTrue(low.isLow(at(1, 4, 59)))
+        assertEquals(0.5, low.lowShare(at(1, 11, 40), at(1, 12, 40)), 1e-9)
+        // Over midnight: 23:00-01:00 -> one hour of low tariff.
+        assertEquals(0.5, low.lowShare(at(1, 23, 0), at(2, 1, 0)), 1e-9)
+        assertEquals(0.0, low.lowShare(at(1, 16, 0), at(1, 18, 0)), 1e-9)
+    }
+
+    @Test fun electricityFollowsTariffAndHourMeter() {
+        val two = set.copy(electricityPrice = 6.0, electricityPriceLow = 3.0)
+        // Started 14:07 in low tariff, motor ran 2 h (one in low, one in high), photo at the end taken at 18:00.
+        val x = Session("a", "alda", "caddy", at(3, 14, 7), at(3, 18, 7), hoursStart = 10.0, hoursEnd = 12.0)
+        val r = compute(x, two, Calibration(10.0, 1, 1.0))!!
+        assertEquals(0.5, r.lowShare, 1e-9)
+        assertEquals(8 * 4.5, r.electricityCost!!, 1e-9)
+        // A finished refuelling keeps its own prices.
+        val kept = compute(x.copy(electricityPrice = 10.0, electricityPriceLow = 10.0), two, Calibration(10.0, 1, 1.0))!!
+        assertEquals(80.0, kept.electricityCost!!, 1e-9)
+        assertEquals(1.0, Calibration(10.0, 1, 1.0).hoursFor(7.14, 0.714), 1e-9)
+    }
+
+    @Test fun stopIsWorkedOutFromCalibratedClock() {
+        val c = calibration(listOf(
+            Session("k", "alda", "caddy", at(5, 10, 0), at(5, 11, 6), hoursStart = 1.0, hoursEnd = 2.0, gasStart = 0.0, gasEnd = 10.0, calibration = true),
+        ))!!
+        assertEquals(1.1, c.clockFactor, 1e-9)
+        assertEquals(1.1, c.hoursFor(7.14, 0.714), 1e-9)
+        // Started 11:10, the meter ran 3 h = 3 h 18 min real, so the stop was 14:28: 12:10-14:28 is low tariff
+        // although the reading was done at 20:00.
+        val two = set.copy(electricityPrice = 6.0, electricityPriceLow = 3.0)
+        val r = compute(Session("a", "alda", "caddy", at(5, 11, 10), at(5, 20, 0), hoursStart = 2.0, hoursEnd = 5.0), two, c)!!
+        assertEquals(138.0 / 198.0, r.lowShare, 1e-9)
+    }
+
     @Test fun releaseIsParsed() {
         val r = parseRelease("""{"body":"CNG stanice v1.7\n\nOprava\n\nversionCode: 107\nversionName: 1.7\n","assets":[{"name":"CNG_stanice.apk","browser_download_url":"https://x/a.apk"}]}""")!!
         assertEquals(Release(107, "1.7", "Oprava", "https://x/a.apk"), r)
