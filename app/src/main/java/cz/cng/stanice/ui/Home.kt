@@ -1,6 +1,24 @@
 package cz.cng.stanice.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.filled.TrendingDown
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.Savings
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,7 +37,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cz.cng.stanice.data.AppData
 import cz.cng.stanice.data.LocalPrefs
@@ -48,9 +65,11 @@ fun HomeScreen(
         modifier.verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        // A running refuelling goes first, ending it is the next thing to do.
         data.runningSessions.forEach { RunningCard(data, it, { onEnd(it) }, { onOpen(it) }) }
+        CostCard(data)
         if (data.runningSessions.isEmpty()) {
-            Button(onStart, Modifier.fillMaxWidth().height(72.dp), shape = MaterialTheme.shapes.large) {
+            Button(onStart, Modifier.fillMaxWidth().height(64.dp), shape = MaterialTheme.shapes.large) {
                 Icon(Icons.Filled.LocalGasStation, null)
                 Text("  Začít plnění", style = MaterialTheme.typography.titleMedium)
             }
@@ -74,18 +93,17 @@ fun HomeScreen(
             Notice("Záloha: ${local.syncError}", warning = true)
         }
 
-        CostCard(data)
         MonthCard(data)
         PaybackCard(data)
         data.finished.firstOrNull()?.let {
-            Section("Poslední tankování") { SessionRow(data, it) { onOpen(it) } }
+            Section("Poslední tankování", icon = Icons.Filled.History) { SessionRow(data, it) { onOpen(it) } }
         }
     }
 }
 
 @Composable
 private fun RunningCard(data: AppData, s: Session, onEnd: () -> Unit, onOpen: () -> Unit) {
-    Section("Probíhá plnění") {
+    Section("Probíhá plnění", icon = Icons.Filled.LocalGasStation) {
         Text("${data.person(s.personId)} · ${data.vehicle(s.vehicleId)}", style = MaterialTheme.typography.bodyLarge)
         ValueRow("Začátek", s.startedAt.dateTime())
         s.hoursStart?.let { ValueRow("Motohodiny na začátku", "${it.fmt(2, 0)} h") }
@@ -103,23 +121,57 @@ private fun CostCard(data: AppData) {
     val gas = s.pricePerM3?.div(s.kgPerM3)
     val rate = data.calibration()?.m3PerHour ?: s.nominalM3PerHour
     val electricity = s.electricityPrice?.let { it * s.motorKw / rate / s.kgPerM3 }
-    Section("Cena 1 kg CNG doma") {
+    val station = s.stationCostPerKg
+    val soft = Color.White.copy(alpha = 0.78f)
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(heroBrush()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("Cena 1 kg CNG doma", color = soft, style = MaterialTheme.typography.titleMedium)
         if (gas == null) {
-            Text("Po zadání ceny plynu tu uvidíte skutečnou cenu za kilogram.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else {
-            val total = gas + (electricity ?: 0.0) + (s.stationCostPerKg ?: 0.0)
-            Text(total.kc(2), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold)
-            ValueRow("Plyn", gas.kc(2))
-            ValueRow("Elektřina", electricity?.kc(2) ?: "chybí cena")
-            ValueRow("Podíl stanice a servisu", s.stationCostPerKg?.kc(2) ?: "není zadán")
-            s.pumpPrice?.let { pump ->
-                ValueRow(s.pumpName, pump.kc(2))
-                val diff = pump - total
-                ValueRow(if (diff >= 0) "Doma ušetříte na 1 kg" else "Doma je 1 kg dražší o", kotlin.math.abs(diff).kc(2), strong = true)
-            }
-            s.averagePrice?.let { ValueRow("Průměr ČR", it.kc(2)) }
-            Text("Ceny u pump k ${s.pumpPriceDate}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Zadejte cenu plynu a tady uvidíte skutečnou cenu za kilogram.", color = Color.White)
+            return@Column
         }
+        val total = gas + (electricity ?: 0.0) + (station ?: 0.0)
+        Text(total.kc(2), color = Color.White, style = MaterialTheme.typography.displayMedium)
+        s.pumpPrice?.let { pump ->
+            val diff = pump - total
+            val text = "O ${kotlin.math.abs(diff).kc(2)} ${if (diff >= 0) "levněji" else "dráž"} než ${s.pumpName}"
+            Row(
+                Modifier.background(Color.White.copy(alpha = 0.14f), CircleShape).padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(if (diff >= 0) Icons.AutoMirrored.Filled.TrendingDown else Icons.AutoMirrored.Filled.TrendingUp, null, Modifier.size(18.dp), tint = Color.White)
+                Text(text, color = Color.White, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        val parts = listOf(
+            Triple("Plyn", gas, Color.White),
+            Triple("Elektřina", electricity, Color(0xFFFFC27D)),
+            Triple("Stanice a servis", station, Color(0xFF6FD2F3)),
+        )
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp).height(10.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            parts.filter { (it.second ?: 0.0) > 0 }.forEach { (_, v, color) ->
+                Box(Modifier.weight(v!!.toFloat()).fillMaxHeight().background(color, RoundedCornerShape(3.dp)))
+            }
+        }
+        parts.forEach { (name, v, color) ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(10.dp).background(color.copy(alpha = if (v == null) 0.35f else 1f), CircleShape))
+                Text(name, Modifier.weight(1f), color = soft, style = MaterialTheme.typography.bodyMedium)
+                Text(v?.kc(2) ?: "není zadáno", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        HorizontalDivider(color = Color.White.copy(alpha = 0.18f))
+        listOf(s.pumpName to s.pumpPrice, "Průměr ČR" to s.averagePrice).forEach { (name, v) ->
+            if (v != null) {
+                Row {
+                    Text(name, Modifier.weight(1f), color = soft, style = MaterialTheme.typography.bodyMedium)
+                    Text(v.kc(2), color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        Text("Ceny u pump k ${s.pumpPriceDate}", color = soft, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -127,14 +179,14 @@ private fun CostCard(data: AppData) {
 private fun MonthCard(data: AppData) {
     val period = Period.of(PeriodKind.MONTH, LocalDate.now())
     val t = data.totals(period)
-    Section(period.title) {
-        Row(Modifier.fillMaxWidth()) {
-            Stat("Natankováno", "${t.kg.fmt(1)} kg", Modifier.weight(1f))
-            Stat("Plyn a elektřina", t.runningCost.kc(), Modifier.weight(1f))
+    Section(period.title, icon = Icons.Filled.CalendarMonth) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Stat("Natankováno", "${t.kg.fmt(1)} kg", Modifier.weight(1f), Icons.Filled.LocalGasStation)
+            Stat("Plyn a elektřina", t.runningCost.kc(), Modifier.weight(1f), Icons.Filled.Payments)
         }
-        Row(Modifier.fillMaxWidth()) {
-            Stat("Objem", "${t.m3.fmt(1)} m³", Modifier.weight(1f))
-            Stat("Počet plnění", "${t.count}", Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Stat("Objem", "${t.m3.fmt(1)} m³", Modifier.weight(1f), Icons.Filled.Speed)
+            Stat("Počet plnění", "${t.count}", Modifier.weight(1f), Icons.Filled.Tag)
         }
         if (t.withoutPrice > 0) Text("Bez ceny plynu: ${t.withoutPrice}×", style = MaterialTheme.typography.bodySmall)
     }
@@ -145,8 +197,8 @@ private fun PaybackCard(data: AppData) {
     val price = data.settings.purchasePrice?.takeIf { it > 0 } ?: return
     // A guest pays for the gas, so only the household's own refuelling saves money.
     val saved = data.totals(null) { !data.isGuest(it) }.runningSaving
-    Section("Návratnost stanice") {
-        LinearProgressIndicator({ (saved / price).toFloat().coerceIn(0f, 1f) }, Modifier.fillMaxWidth())
+    Section("Návratnost stanice", icon = Icons.Filled.Savings) {
+        LinearProgressIndicator({ (saved / price).toFloat().coerceIn(0f, 1f) }, Modifier.fillMaxWidth().height(8.dp), drawStopIndicator = {})
         ValueRow("Ušetřeno proti pumpě", saved.kc())
         ValueRow("Pořizovací cena", price.kc())
         Text(

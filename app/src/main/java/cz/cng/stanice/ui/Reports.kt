@@ -18,6 +18,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.LocalGasStation
+import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,26 +74,23 @@ fun ReportsScreen(data: AppData, onExport: () -> Unit, modifier: Modifier = Modi
             Text(period.title, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             IconButton({ offset++ }, enabled = offset < 0) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Další období") }
         }
-        Section {
-            Row(Modifier.fillMaxWidth()) {
-                Stat("Natankováno", "${t.kg.fmt(1)} kg", Modifier.weight(1f))
-                Stat("Objem", "${t.m3.fmt(1)} m³", Modifier.weight(1f))
-            }
-            Row(Modifier.fillMaxWidth()) {
-                Stat("Počet plnění", "${t.count}", Modifier.weight(1f))
-                Stat("Chod kompresoru", "${t.hours.fmt(1)} h", Modifier.weight(1f))
-            }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Stat("Natankováno", "${t.kg.fmt(1)} kg", Modifier.weight(1f), Icons.Filled.LocalGasStation)
+            Stat("Skutečná cena 1 kg", t.fullPerKg?.kc(2) ?: "—", Modifier.weight(1f), Icons.Filled.Payments)
         }
-        Section("Natankované kg") {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Stat("Objem", "${t.m3.fmt(1)} m³", Modifier.weight(1f), Icons.Filled.Speed)
+            Stat("Chod (${t.count}× plnění)", "${t.hours.fmt(1)} h", Modifier.weight(1f), Icons.Filled.Timer)
+        }
+        Section("Natankované kg", icon = Icons.Filled.BarChart) {
             val shown = if (person.isEmpty()) people.map { it.id } else listOf(person)
             StackedBars(data, (5 downTo 0).map { period.shift(-it.toLong()) }, shown)
         }
-        Section("Náklady") {
+        Section("Náklady", icon = Icons.Filled.Payments) {
             ValueRow("Plyn", t.gasCost.kc())
             ValueRow("Elektřina (${t.kwh.fmt(0)} kWh)", t.electricityCost.kc())
             ValueRow("Podíl stanice a servisu", t.stationCost.kc())
             ValueRow("Celkem", t.fullCost.kc(), strong = true)
-            ValueRow("Skutečná cena 1 kg", t.fullPerKg?.kc(2) ?: "—", strong = true)
             if (t.pricedKg > 0 && t.pumpCost > 0) {
                 ValueRow("Stejné množství u pumpy", t.pumpCost.kc())
                 ValueRow(if (t.fullSaving >= 0) "Ušetřeno" else "Dráž než u pumpy o", kotlin.math.abs(t.fullSaving).kc(), strong = true)
@@ -94,14 +98,14 @@ fun ReportsScreen(data: AppData, onExport: () -> Unit, modifier: Modifier = Modi
             if (t.withoutPrice > 0) Text("Bez ceny plynu, nezapočteno: ${t.withoutPrice}×", style = MaterialTheme.typography.bodySmall)
         }
         if (person.isEmpty()) {
-            Section("Kdo kolik tankoval") {
+            Section("Kdo kolik tankoval", icon = Icons.Filled.People) {
                 people.forEach { p ->
                     val x = data.totals(period) { it.personId == p.id }
                     ValueRow(p.name, "${x.kg.fmt(1)} kg · ${x.fullCost.kc()} · ${x.count}×")
                 }
             }
         }
-        Section("Podle auta") {
+        Section("Podle auta", icon = Icons.Filled.DirectionsCar) {
             data.settings.vehicles.forEach { v ->
                 val x = data.totals(period) { it.vehicleId == v.id && (person.isEmpty() || it.personId == person) }
                 ValueRow(v.name, "${x.kg.fmt(1)} kg · ${x.fullCost.kc()}")

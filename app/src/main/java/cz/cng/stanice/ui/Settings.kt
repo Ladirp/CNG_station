@@ -8,6 +8,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Balance
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LocalGasStation
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -28,6 +37,7 @@ import cz.cng.stanice.data.AppData
 import cz.cng.stanice.data.LocalPrefs
 import cz.cng.stanice.data.PriceMode
 import cz.cng.stanice.data.SharedSettings
+import cz.cng.stanice.data.ThemeMode
 import cz.cng.stanice.data.calibration
 import cz.cng.stanice.dateTime
 import cz.cng.stanice.edit
@@ -39,6 +49,7 @@ class SettingsActions(
     val save: (SharedSettings) -> Unit = {},
     val setPerson: (String) -> Unit = {},
     val setDynamic: (Boolean) -> Unit = {},
+    val setTheme: (ThemeMode) -> Unit = {},
     val setBackup: (String, String?) -> Unit = { _, _ -> },
     val removeToken: () -> Unit = {},
     val syncNow: () -> Unit = {},
@@ -54,7 +65,7 @@ fun SettingsScreen(data: AppData, local: LocalPrefs, act: SettingsActions, modif
         modifier.imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Section("Kdo používá tento telefon") {
+        Section("Kdo používá tento telefon", icon = Icons.Filled.Person) {
             Choice(s.people.filter { !it.guest }, s.people.find { it.id == local.personId }, { it.name }) { act.setPerson(it.id) }
         }
         PriceSection(s, act.save)
@@ -62,8 +73,11 @@ fun SettingsScreen(data: AppData, local: LocalPrefs, act: SettingsActions, modif
         PumpSection(s, act.save)
         CalibrationSection(data, act.save)
         BackupSection(local, act)
-        Section("Aplikace") {
+        Section("Vzhled", icon = Icons.Filled.Palette) {
+            Choice(ThemeMode.entries, local.theme, { it.label }, act.setTheme)
             SwitchRow("Barvy podle telefonu", local.dynamicColor, act.setDynamic)
+        }
+        Section("Aplikace", icon = Icons.Filled.Info) {
             ValueRow("Verze", "ver." + BuildConfig.VERSION_NAME)
             OutlinedButton(act.checkUpdate, Modifier.fillMaxWidth()) { Text("Zkontrolovat aktualizaci") }
             OutlinedButton(act.invite, Modifier.fillMaxWidth()) { Text("Pozvat (poslat odkaz na aplikaci)") }
@@ -80,7 +94,9 @@ private fun PriceSection(s: SharedSettings, save: (SharedSettings) -> Unit) {
     var gas by remember(s) { mutableStateOf(s.price.edit()) }
     var heat by remember(s) { mutableStateOf(s.kwhPerM3.edit()) }
     var el by remember(s) { mutableStateOf(s.electricityPrice.edit()) }
-    Section("Ceny od dodavatele") {
+    val summary = if (s.price == null || s.electricityPrice == null) "Chybí cena plynu nebo elektřiny"
+    else "Plyn ${s.price.fmt(2, 0)} ${if (s.priceMode == PriceMode.PER_KWH) "Kč/kWh" else "Kč/m³"} · elektřina ${s.electricityPrice.fmt(2, 0)} Kč/kWh"
+    FoldSection("Ceny od dodavatele", summary, Icons.Filled.Payments, open = s.price == null) {
         Choice(PriceMode.entries, mode, { if (it == PriceMode.PER_KWH) "Plyn v Kč/kWh" else "Plyn v Kč/m³" }) { mode = it }
         NumberField("Cena plynu", gas, { gas = it }, unit = if (mode == PriceMode.PER_KWH) "Kč/kWh" else "Kč/m³",
             hint = "Včetně DPH a distribuce. Pozor, faktura často uvádí cenu za MWh: 1 MWh = 1000 kWh.")
@@ -107,7 +123,8 @@ private fun StationSection(data: AppData, save: (SharedSettings) -> Unit) {
     var yearly by remember(s) { mutableStateOf(s.yearlyKg.edit()) }
     var service by remember(s) { mutableStateOf(s.serviceYearly.edit()) }
     var kw by remember(s) { mutableStateOf(s.motorKw.edit()) }
-    Section("Plnicí stanice") {
+    val summary = s.stationCostPerKg?.let { "Podíl na 1 kg: ${it.fmt(2)} Kč" } ?: "Doplňte pořizovací cenu a roční množství"
+    FoldSection("Plnicí stanice", summary, Icons.Filled.LocalGasStation) {
         NumberField("Pořizovací cena", price, { price = it }, unit = "Kč")
         NumberField("Předpokládaná životnost", years, { years = it }, unit = "let")
         NumberField("Kolik ročně natankujete", yearly, { yearly = it }, unit = "kg", hint = "Na tolik kg se rozpočítá pořizovací cena a servis.")
@@ -133,7 +150,7 @@ private fun PumpSection(s: SharedSettings, save: (SharedSettings) -> Unit) {
     var name by remember(s) { mutableStateOf(s.pumpName) }
     var price by remember(s) { mutableStateOf(s.pumpPrice.edit()) }
     var avg by remember(s) { mutableStateOf(s.averagePrice.edit()) }
-    Section("Srovnání s pumpou") {
+    FoldSection("Srovnání s pumpou", "${s.pumpName}: ${s.pumpPrice?.let { "${it.fmt(2)} Kč/kg" } ?: "bez ceny"}", Icons.Filled.Balance) {
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Čerpací stanice") }, singleLine = true)
         NumberField("Cena CNG", price, { price = it }, unit = "Kč/kg")
         NumberField("Průměr ČR", avg, { avg = it }, unit = "Kč/kg", hint = "Naposledy zadáno ${s.pumpPriceDate}")
@@ -153,7 +170,7 @@ private fun CalibrationSection(data: AppData, save: (SharedSettings) -> Unit) {
     var nominal by remember(s) { mutableStateOf(s.nominalM3PerHour.edit()) }
     var density by remember(s) { mutableStateOf(s.kgPerM3.edit()) }
     val cal = data.calibration()
-    Section("Kalibrace") {
+    FoldSection("Kalibrace", cal?.let { "${it.m3PerHour.fmt(2)} m³/h z ${it.count} plnění" } ?: "Zatím odhad podle katalogu", Icons.Filled.Tune) {
         if (cal != null) {
             ValueRow("Skutečný výkon", "${cal.m3PerHour.fmt(2)} m³ za hodinu", strong = true)
             ValueRow("Z kalibračních plnění", "${cal.count}× (${cal.totalHours.fmt(1)} h)")
@@ -185,7 +202,13 @@ private fun BackupSection(local: LocalPrefs, act: SettingsActions) {
     var repo by remember(local.dataRepo) { mutableStateOf(local.dataRepo) }
     var token by remember(local.hasToken) { mutableStateOf("") }
     val valid = Regex("[A-Za-z0-9-]+/[A-Za-z0-9._-]+").matches(repo)
-    Section("Záloha na GitHub") {
+    val summary = when {
+        !local.hasToken -> "Vypnutá, data jsou jen v telefonu"
+        local.syncError != null -> "Vyžaduje pozornost"
+        local.lastSync > 0 -> "Naposledy ${local.lastSync.dateTime()}"
+        else -> "Zapnutá"
+    }
+    FoldSection("Záloha na GitHub", summary, Icons.Filled.CloudUpload) {
         if (local.hasToken) {
             ValueRow("Poslední záloha", if (local.lastSync > 0) local.lastSync.dateTime() else "zatím neproběhla")
             local.syncError?.let { Notice(it, warning = true) }

@@ -11,7 +11,18 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -20,7 +31,6 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -193,12 +203,21 @@ fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: Stri
 
 @Composable
 private fun WhoSection(data: AppData, person: Person, vehicle: Vehicle, onPerson: (Person) -> Unit, onVehicle: (Vehicle) -> Unit) {
-    Section("Kdo tankuje") {
+    Section("Kdo tankuje", icon = Icons.Filled.Person) {
         Choice(data.settings.people, person, { it.name }, onPerson)
         data.settings.vehicles.forEach { v ->
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                androidx.compose.material3.RadioButton(v == vehicle, { onVehicle(v) })
-                TextButton({ onVehicle(v) }) { Text(v.name) }
+            val on = v == vehicle
+            val c = MaterialTheme.colorScheme
+            Row(
+                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+                    .background(if (on) c.primary.copy(alpha = 0.12f) else Color.Transparent)
+                    .border(1.dp, if (on) c.primary else c.outlineVariant, MaterialTheme.shapes.medium)
+                    .selectable(on, role = Role.RadioButton) { onVehicle(v) }.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(Icons.Filled.DirectionsCar, null, tint = if (on) c.primary else c.onSurfaceVariant)
+                Text(v.name, Modifier.weight(1f))
+                if (on) Icon(Icons.Filled.Check, null, tint = c.primary)
             }
         }
     }

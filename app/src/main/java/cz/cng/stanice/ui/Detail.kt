@@ -11,6 +11,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.LocalGasStation
+import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -31,7 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cz.cng.stanice.data.AppData
 import cz.cng.stanice.data.GitHub
@@ -68,7 +71,7 @@ fun DetailScreen(repo: Repo?, data: AppData, s: Session, onSave: (Session) -> Un
             if (r != null && data.isGuest(s)) GuestCard(data, s, r, onSave)
             if (r != null) ResultCard(data, s, r)
             if (r != null) CostDetail(data, r)
-            Section("Měřiče") {
+            Section("Měřiče", icon = Icons.Filled.Speed) {
                 ValueRow("Začátek", s.startedAt.dateTime())
                 s.endedAt?.let { ValueRow("Konec", it.dateTime()) }
                 ValueRow("Motohodiny", "${s.hoursStart?.fmt(2, 0) ?: "—"} → ${s.hoursEnd?.fmt(2, 0) ?: "—"} h")
@@ -97,14 +100,14 @@ fun DetailScreen(repo: Repo?, data: AppData, s: Session, onSave: (Session) -> Un
 private fun GuestCard(data: AppData, s: Session, r: Result, onSave: (Session) -> Unit) {
     val context = LocalContext.current
     val set = data.settings
-    Section(if (s.paidAmount != null) "Zaplaceno" else "K zaplacení") {
+    Section(if (s.paidAmount != null) "Zaplaceno" else "K zaplacení", icon = if (s.paidAmount != null) Icons.Filled.CheckCircle else Icons.Filled.Payments) {
         val full = r.fullCost
         if (full == null) {
             Text("Nejdřív zadejte v nastavení cenu plynu.")
             return@Section
         }
         val amount = s.paidAmount ?: full.roundToInt().toDouble()
-        Text(amount.kc(), style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
+        Text(amount.kc(), style = MaterialTheme.typography.displayMedium, color = MaterialTheme.colorScheme.primary)
         Text("${r.kg.fmt(2)} kg CNG, ${(full / r.kg).kc(2)} za kg", color = MaterialTheme.colorScheme.onSurfaceVariant)
         val missing = listOfNotNull(
             "cena elektřiny".takeIf { r.electricityCost == null },
@@ -126,8 +129,8 @@ private fun GuestCard(data: AppData, s: Session, r: Result, onSave: (Session) ->
 
 @Composable
 private fun ResultCard(data: AppData, s: Session, r: Result) {
-    Section("Natankováno") {
-        Text("${r.kg.fmt(2)} kg", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold)
+    Section("Natankováno", icon = Icons.Filled.LocalGasStation) {
+        Text("${r.kg.fmt(2)} kg", style = MaterialTheme.typography.displaySmall)
         ValueRow("Objem plynu", "${r.m3.fmt(2)} m³")
         s.hours?.let { ValueRow("Doba chodu", "${it.fmt(2, 0)} h") }
         ValueRow("Určení množství", r.method.label)
@@ -140,7 +143,7 @@ private fun ResultCard(data: AppData, s: Session, r: Result) {
 
 @Composable
 private fun CostDetail(data: AppData, r: Result) {
-    Section("Náklady") {
+    Section("Náklady", icon = Icons.Filled.Payments) {
         ValueRow("Plyn", r.gasCost?.kc(2) ?: "chybí cena")
         ValueRow("Elektřina (${r.kwh.fmt(1)} kWh)", r.electricityCost?.kc(2) ?: "chybí cena")
         ValueRow("Podíl stanice a servisu", r.stationCost?.kc(2) ?: "není zadán")

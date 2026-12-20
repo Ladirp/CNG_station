@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,7 +32,8 @@ import cz.cng.stanice.kc
 @Composable
 fun SessionRow(data: AppData, s: Session, onClick: () -> Unit) {
     val r = data.compute(s)
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Avatar(data.person(s.personId), data.settings.people.indexOfFirst { it.id == s.personId })
         Column(Modifier.weight(1f)) {
             Text(data.person(s.personId), fontWeight = FontWeight.SemiBold)
             Text(data.vehicle(s.vehicleId), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -63,7 +65,12 @@ fun HistoryScreen(data: AppData, onOpen: (Session) -> Unit, modifier: Modifier =
     }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         items(groups, key = { it.first.start.toString() }) { (period, list) ->
-            Section(period.title) { list.forEach { s -> SessionRow(data, s) { onOpen(s) } } }
+            Section(period.title) {
+                list.forEachIndexed { i, s ->
+                    if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    SessionRow(data, s) { onOpen(s) }
+                }
+            }
         }
     }
 }

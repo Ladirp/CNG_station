@@ -5,7 +5,7 @@ Android aplikace pro záznam a vyhodnocení tankování CNG z domácí plnicí s
 **Stažení:** https://github.com/Ladirp/CNG_station/releases/latest
 
 ## Stav
-ver.0.1: první vydání, čeká na vyzkoušení v telefonu a první kalibraci.
+ver.0.2: nový vzhled, čeká na vyzkoušení v telefonu a první kalibraci.
 
 ## Jak se počítá
 - m³ = plynoměr (kalibrační plnění), jinak motohodiny × výkon z kalibrace; do první kalibrace odhad z katalogu.
@@ -36,3 +36,4 @@ Toto úložiště je veřejné, data z tankování sem nepatří (`data-zaloha` 
 ## Deník
 - 2026-12-20: založení projektu, první verze (vydaná ještě jako 1.1).
 - 2026-12-20: číslování verzí změněno na ver.0.1, 0.2, …
+- 2026-12-20: ver.0.2, nový vzhled ve světlém i tmavém režimu a přepínač režimu v nastavení.

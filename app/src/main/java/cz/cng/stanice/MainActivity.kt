@@ -5,8 +5,10 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -45,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.cng.stanice.data.Release
 import cz.cng.stanice.data.Repo
 import cz.cng.stanice.data.SyncWorker
+import cz.cng.stanice.data.ThemeMode
 import cz.cng.stanice.data.Updater
 import cz.cng.stanice.data.toCsv
 import cz.cng.stanice.ui.AppTheme
@@ -99,7 +102,19 @@ private fun App(repo: Repo) {
         release = runCatching { Updater.check() }.getOrNull()
     }
 
-    AppTheme(local.dynamicColor) {
+    val dark = when (local.theme) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+    val activity = context as ComponentActivity
+    LaunchedEffect(dark) {
+        // Status bar icons have to follow the theme chosen in the app, not the one of the phone.
+        val clear = android.graphics.Color.TRANSPARENT
+        val style = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
+        activity.enableEdgeToEdge(style, style)
+    }
+    AppTheme(local.dynamicColor, dark) {
         val session = data.visible.find { it.id == detail }
         val ending = data.visible.find { it.id == filling }
         when {
@@ -118,7 +133,7 @@ private fun App(repo: Repo) {
                     )
                 },
                 bottomBar = {
-                    NavigationBar {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                         Tab.entries.forEach {
                             NavigationBarItem(it == tab, { tab = it }, icon = { Icon(it.icon, null) }, label = { Text(it.label) })
                         }
@@ -138,6 +153,7 @@ private fun App(repo: Repo) {
                             save = { repo.saveSettings(it); scope.launch { snack.showSnackbar("Uloženo") } },
                             setPerson = repo::setPerson,
                             setDynamic = repo::setDynamicColor,
+                            setTheme = repo::setTheme,
                             setBackup = repo::setBackup,
                             removeToken = repo::removeToken,
                             syncNow = { SyncWorker.enqueue(context); scope.launch { snack.showSnackbar("Zálohuji…") } },

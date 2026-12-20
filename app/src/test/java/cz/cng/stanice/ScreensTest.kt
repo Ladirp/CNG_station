@@ -49,14 +49,24 @@ class ScreensTest {
         File("build/screens").apply { mkdirs() }.resolve("$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    private val today = LocalDate.of(2026, 12, 20)
+    private val repo get() = Repo.get(ApplicationProvider.getApplicationContext())
+
     @Test fun home() = shot("home") { HomeScreen(data, local, {}, {}, {}, {}) }
-    @Test fun homeEmptyDark() = shot("home_prazdny", true) { HomeScreen(AppData(), LocalPrefs("janca"), {}, {}, {}, {}) }
-    @Test fun reports() = shot("prehledy") { ReportsScreen(data, {}, today = LocalDate.of(2026, 12, 20)) }
-    @Test fun reportsDark() = shot("prehledy_tmavy", true) { ReportsScreen(data, {}, today = LocalDate.of(2026, 12, 20)) }
-    @Test fun settings() = shot("nastaveni") { SettingsScreen(data, LocalPrefs("alda"), SettingsActions()) }
-    @Test fun start() = shot("zacatek") { FillScreen(Repo.get(ApplicationProvider.getApplicationContext()), data, null, "alda", {}, {}) }
+    @Test fun homeDark() = shot("home_tmavy", true) { HomeScreen(data, local, {}, {}, {}, {}) }
+    @Test fun homeEmpty() = shot("home_prazdny") { HomeScreen(AppData(), LocalPrefs("janca"), {}, {}, {}, {}) }
+    @Test fun homeRunningDark() = shot("home_plneni_tmavy", true) {
+        HomeScreen(data.copy(sessions = data.sessions + s("9", "janca", "octavia", day(2026, 12, 20), 119.5, 1.0).copy(endedAt = null, hoursEnd = null)), LocalPrefs("janca"), {}, {}, {}, {})
+    }
+    @Test fun historyDark() = shot("historie_tmavy", true) { HistoryScreen(data, {}) }
+    @Test fun reports() = shot("prehledy") { ReportsScreen(data, {}, today = today) }
+    @Test fun reportsDark() = shot("prehledy_tmavy", true) { ReportsScreen(data, {}, today = today) }
+    @Test fun settings() = shot("nastaveni") { SettingsScreen(data, local, SettingsActions()) }
+    @Test fun settingsDark() = shot("nastaveni_tmavy", true) { SettingsScreen(AppData(), LocalPrefs("alda"), SettingsActions()) }
+    @Test fun startDark() = shot("zacatek_tmavy", true) { FillScreen(repo, data, null, "alda", {}, {}) }
     @Test fun guest() {
         shot("host") { DetailScreen(null, data, data.sessions.last(), {}, {}) }
         rule.onNodeWithText("K zaplacení").assertIsDisplayed()
     }
+    @Test fun guestDark() = shot("host_tmavy", true) { DetailScreen(null, data, data.sessions.last(), {}, {}) }
 }

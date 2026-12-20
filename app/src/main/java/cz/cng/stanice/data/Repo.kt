@@ -21,12 +21,15 @@ val json = Json {
     prettyPrint = true
 }
 
+enum class ThemeMode(val label: String) { SYSTEM("Auto"), LIGHT("Světlý"), DARK("Tmavý") }
+
 /** Values that belong to this phone only and never leave it. */
 data class LocalPrefs(
     val personId: String? = null,
     val dataRepo: String = "Ladirp/CNG_station-data",
     val hasToken: Boolean = false,
     val dynamicColor: Boolean = false,
+    val theme: ThemeMode = ThemeMode.SYSTEM,
     val lastSync: Long = 0,
     val syncError: String? = null,
 )
@@ -47,6 +50,7 @@ class Repo private constructor(private val context: Context) {
             dataRepo = prefs.getString("repo", null) ?: LocalPrefs().dataRepo,
             hasToken = prefs.contains("token"),
             dynamicColor = prefs.getBoolean("dynamic", false),
+            theme = ThemeMode.entries.find { it.name == prefs.getString("theme", null) } ?: ThemeMode.SYSTEM,
             lastSync = prefs.getLong("lastSync", 0),
             syncError = prefs.getString("syncError", null),
         ),
@@ -110,6 +114,11 @@ class Repo private constructor(private val context: Context) {
     fun setDynamicColor(on: Boolean) {
         prefs.edit { putBoolean("dynamic", on) }
         _local.value = _local.value.copy(dynamicColor = on)
+    }
+
+    fun setTheme(mode: ThemeMode) {
+        prefs.edit { putString("theme", mode.name) }
+        _local.value = _local.value.copy(theme = mode)
     }
 
     fun setBackup(repo: String, token: String?) {

@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -45,7 +47,7 @@ class MeterState(val kind: MeterKind, val slot: String, val title: String, initi
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MeterInput(state: MeterState, last: Double?, onPhoto: () -> Unit) {
-    Section(state.title) {
+    Section(state.title, icon = if (state.kind == MeterKind.HOURS) Icons.Filled.Timer else Icons.Filled.Speed) {
         state.shot?.let {
             Image(
                 it.digits.asImageBitmap(), "Vyfocené číslice",
