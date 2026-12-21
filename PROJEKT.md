@@ -5,7 +5,7 @@ Android aplikace pro záznam a vyhodnocení tankování CNG z domácí plnicí s
 **Stažení:** https://github.com/Ladirp/CNG_station/releases/latest
 
 ## Stav
-ver.0.6: odečet hned po vypnutí, čeká na vyzkoušení v telefonu a první kalibraci.
+ver.0.5: venkovní teplota, odečet hned po vypnutí a vibrace, čeká na vyzkoušení v telefonu a první kalibraci.
 
 ## Jak se počítá
 - m³ = plynoměr (kalibrační plnění), jinak motohodiny × výkon z kalibrace; do první kalibrace odhad z katalogu.
@@ -35,7 +35,7 @@ ML Kit v telefonu: živý obraz i fotka, čtyři úpravy kontrastu, kontrola pod
 ## Sestavení
 - Kotlin, Jetpack Compose, Gradle 8.14.3, JDK 21 (ne 25), Android SDK v `C:\Android`.
 - `gradlew testDebugUnitTest assembleRelease`; náhledy obrazovek vzniknou v `app/build/screens`.
-- Push do `main` spustí GitHub Actions a vydá APK pod značkou `Latest&Greatest`. Číslo verze navazuje na poslední vydání (versionCode i ver.0.N o jedničku víc), neúspěšné sestavení tak nevytvoří mezeru.
+- Push do `main` spustí GitHub Actions a vydá APK pod značkou `Latest&Greatest`. Číslo verze se počítá z počtu commitů v `main` (ver.0.N: N = commity − 5, versionCode = commity + 96), proto historii `main` nikdy nepřepisovat ani neslučovat.
 - Podpis: `app/cng-debug.keystore` je v repozitáři, aby šly verze instalovat přes sebe. Vlastní klíč lze dodat přes `SIGNING_*` secrets.
 
 ## Zdroje výchozích hodnot (20. 12. 2026)
@@ -50,6 +50,7 @@ ML Kit v telefonu: živý obraz i fotka, čtyři úpravy kontrastu, kontrola pod
 - 2026-12-20: ver.0.3, pozvánka odkazem, přidání uživatele, čtení číslic z živého obrazu.
 - 2026-12-20: ver.0.4, dva tarify elektřiny, čas z fotek, doba plnění v kalibraci a odhad během plnění.
 - 2026-12-20: ver.0.5, venkovní teplota u plnění, kalibrace podle teploty, přehled plnění podle teploty.
-- 2026-12-20: ver.0.6, volba „odečet hned po vypnutí“ u každého plnění pro kalibraci času.
+- 2026-12-20: ver.0.5, volba „odečet hned po vypnutí“ u každého plnění pro kalibraci času.
 - 2026-12-20: sestavení ver.0.5 na GitHubu spadlo, protože Robolectric nestáhl Android. Doplněna cache, druhý pokus testů a číslování verzí podle posledního vydání.
 - 2026-12-20: krátké zavibrování po přečtení číslic z fotky nebo živého obrazu.
+- 2026-12-21: číslování podle posledního vydání selhalo (vyšlo 0.1 a 0.2 místo 0.5), nahrazeno počtem commitů.
