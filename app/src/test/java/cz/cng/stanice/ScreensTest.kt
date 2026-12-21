@@ -20,6 +20,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.time.LocalDate
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 
@@ -54,11 +55,21 @@ class ScreensTest {
     private val today = LocalDate.of(2026, 12, 20)
     private val repo get() = Repo.get(ApplicationProvider.getApplicationContext())
 
-    @Test fun home() = shot("home") { HomeScreen(data, local, {}, {}, {}, {}) }
-    @Test fun homeDark() = shot("home_tmavy", true) { HomeScreen(data, local, {}, {}, {}, {}) }
-    @Test fun homeEmpty() = shot("home_prazdny") { HomeScreen(AppData(), LocalPrefs("janca"), {}, {}, {}, {}) }
+    @Test fun home() = shot("home") { HomeScreen(data, local, {}, {}, {}, {}, {}) }
+    private val serviced = data.copy(service = listOf(
+        ServiceRecord("a", "oil", day(2026, 2, 1), 20.0, 1800.0), ServiceRecord("b", "belt", day(2025, 11, 1), 15.0), ServiceRecord("c", "hoses-check", day(2026, 12, 1), 75.0),
+        ServiceRecord("d", "separator", day(2026, 2, 1), 20.0)))
+    @Test fun service() = shot("servis_tmavy", true) { ServiceScreen(serviced, {}, {}, {}) }
+    @Test fun widget() {
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        shot("widget") {
+            androidx.compose.ui.viewinterop.AndroidView({ android.widget.FrameLayout(it).apply { addView(FillWidget.views(app, data).apply(it, this)) } }, androidx.compose.ui.Modifier.padding(16.dp).height(70.dp))
+        }
+    }
+    @Test fun homeDark() = shot("home_tmavy", true) { HomeScreen(serviced, local, {}, {}, {}, {}, {}) }
+    @Test fun homeEmpty() = shot("home_prazdny") { HomeScreen(AppData(), LocalPrefs("janca"), {}, {}, {}, {}, {}) }
     @Test fun homeRunningDark() = shot("home_plneni_tmavy", true) {
-        HomeScreen(data.copy(sessions = data.sessions + s("9", "janca", "octavia", day(2026, 12, 20), 119.5, 1.0).copy(endedAt = null, hoursEnd = null)), LocalPrefs("janca"), {}, {}, {}, {})
+        HomeScreen(data.copy(sessions = data.sessions + s("9", "janca", "octavia", day(2026, 12, 20), 119.5, 1.0).copy(endedAt = null, hoursEnd = null)), LocalPrefs("janca"), {}, {}, {}, {}, {})
     }
     @Test fun historyDark() = shot("historie_tmavy", true) { HistoryScreen(data, {}) }
     @Test fun reports() = shot("prehledy") { ReportsScreen(data, {}, today = today) }

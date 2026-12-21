@@ -141,6 +141,7 @@ private fun PriceSection(s: SharedSettings, save: (SharedSettings) -> Unit) {
 private fun StationSection(data: AppData, save: (SharedSettings) -> Unit) {
     val s = data.settings
     var price by remember(s) { mutableStateOf(s.purchasePrice.edit()) }
+    var before by remember(s) { mutableStateOf(s.savedBefore.edit()) }
     var years by remember(s) { mutableStateOf(s.lifetimeYears.edit()) }
     var yearly by remember(s) { mutableStateOf(s.yearlyKg.edit()) }
     var service by remember(s) { mutableStateOf(s.serviceYearly.edit()) }
@@ -148,21 +149,22 @@ private fun StationSection(data: AppData, save: (SharedSettings) -> Unit) {
     val summary = s.stationCostPerKg?.let { "Podíl na 1 kg: ${it.fmt(2)} Kč" } ?: "Doplňte pořizovací cenu a roční množství"
     FoldSection("Plnicí stanice", summary, Icons.Filled.LocalGasStation) {
         NumberField("Pořizovací cena", price, { price = it }, unit = "Kč")
+        NumberField("Ušetřeno před používáním aplikace", before, { before = it }, unit = "Kč", hint = "Nepovinný odhad, započte se do návratnosti.")
         NumberField("Předpokládaná životnost", years, { years = it }, unit = "let")
         NumberField("Kolik ročně natankujete", yearly, { yearly = it }, unit = "kg", hint = "Na tolik kg se rozpočítá pořizovací cena a servis.")
         NumberField("Servis za rok (olej, filtry)", service, { service = it }, unit = "Kč")
-        NumberField("Příkon stanice", kw, { kw = it }, unit = "kW", hint = "Prodejce uvádí u Coltri MCH-10 motor 4 kW. Přesněji podle štítku nebo elektroměru.")
+        NumberField("Příkon stanice", kw, { kw = it }, unit = "kW", hint = "Motor má podle výrobce u MCH-10 4 kW a u MCH-14 5,5 kW. Přesněji podle elektroměru.")
         s.stationCostPerKg?.let { ValueRow("Podíl stanice na 1 kg", "${it.fmt(2)} Kč", strong = true) }
         Button(
             {
                 save(
                     s.copy(
-                        purchasePrice = price.num(), lifetimeYears = years.num()?.takeIf { it >= 1 } ?: s.lifetimeYears,
+                        purchasePrice = price.num(), savedBefore = before.num(), lifetimeYears = years.num()?.takeIf { it >= 1 } ?: s.lifetimeYears,
                         yearlyKg = yearly.num(), serviceYearly = service.num(), motorKw = kw.num() ?: s.motorKw,
                     ),
                 )
             },
-            Modifier.fillMaxWidth(), enabled = ok(price, years, yearly, service, kw),
+            Modifier.fillMaxWidth(), enabled = ok(price, before, years, yearly, service, kw),
         ) { Text("Uložit stanici") }
     }
 }

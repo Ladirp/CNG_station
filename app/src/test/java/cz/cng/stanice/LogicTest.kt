@@ -174,6 +174,40 @@ class LogicTest {
         assertNull(calibration(listOf(k("a", 1.0, 11.0), k("b", 3.0, 10.0), k("c", 5.0, 9.0)))!!.perDegree)
     }
 
+    @Test fun serviceIsWatchedByHoursAndYears() {
+        val items = listOf(ServiceItem("oil", "Olej", 500.0, 1.0), ServiceItem("belt", "Řemen", 500.0, 1.0), ServiceItem("belt-check", "Kontrola", 250.0, null, "belt"), ServiceItem("x", "Nezapsané", 100.0))
+        val d = AppData(
+            settings = set.copy(serviceItems = items),
+            sessions = listOf(s("a").copy(hoursStart = 1000.0, hoursEnd = 1010.0)),
+            service = listOf(ServiceRecord("1", "oil", day(2026, 6, 1), 520.0), ServiceRecord("2", "belt", day(2025, 12, 1), 800.0)),
+        )
+        val st = d.serviceStatus(LocalDate.of(2026, 12, 21)).associateBy { it.item.id }
+        assertEquals(ServiceState.SOON, st["oil"]!!.state)
+        assertEquals(10.0, st["oil"]!!.hoursLeft!!, 1e-9)
+        assertEquals("rok už uplynul", ServiceState.DUE, st["belt"]!!.state)
+        assertEquals("výměna platí i jako kontrola", 40.0, st["belt-check"]!!.hoursLeft!!, 1e-9)
+        assertEquals(ServiceState.UNKNOWN, st["x"]!!.state)
+        assertEquals("belt", d.serviceStatus(LocalDate.of(2026, 12, 21)).first().item.id)
+        val other = AppData(settings = d.settings, service = listOf(ServiceRecord("1", "oil", day(2026, 6, 1), 520.0, updatedAt = 9, deleted = true)))
+        assertTrue(merge(d, other).service.first { it.id == "1" }.deleted)
+        assertEquals(merge(d, other), merge(other, d))
+        assertTrue(DEFAULT_SERVICE.all { i -> i.coveredBy == null || DEFAULT_SERVICE.any { it.id == i.coveredBy } })
+    }
+
+    @Test fun paybackOfTheStation() {
+        // 10 m3 = 7.14 kg: pump 349.15 Kč, gas 212 Kč, electricity 24 Kč.
+        val one = 7.14 * 48.9 - 212 - 24
+        val x = s("a", day(2026, 12, 1)).copy(hoursStart = 1.0, hoursEnd = 2.0)
+        val guest = s("g", day(2026, 12, 2), "host").copy(hoursStart = 2.0, hoursEnd = 9.0)
+        val d = AppData(settings = set.copy(savedBefore = 1000.0), sessions = listOf(x, guest), service = listOf(ServiceRecord("1", "oil", day(2026, 12, 3), 2.0, 500.0)))
+        val p = d.payback(LocalDate.of(2026, 12, 21))!!
+        assertEquals(one + 1000 - 500, p.saved, 1e-6)
+        assertFalse(p.fromRecords)
+        assertEquals(one / 7.14 * 1000, p.perYear!!, 1e-6)
+        assertTrue(p.paidOn!! > LocalDate.of(2030, 1, 1))
+        assertNull(d.copy(settings = d.settings.copy(purchasePrice = null)).payback())
+    }
+
     @Test fun releaseIsParsed() {
         val r = parseRelease("""{"body":"CNG stanice v1.7\n\nOprava\n\nversionCode: 107\nversionName: 1.7\n","assets":[{"name":"CNG_stanice.apk","browser_download_url":"https://x/a.apk"}]}""")!!
         assertEquals(Release(107, "1.7", "Oprava", "https://x/a.apk"), r)

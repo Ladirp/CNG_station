@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Payments
@@ -47,6 +48,10 @@ import cz.cng.stanice.data.PeriodKind
 import cz.cng.stanice.data.Session
 import cz.cng.stanice.data.calibration
 import cz.cng.stanice.data.isLow
+import cz.cng.stanice.data.MONTHS
+import cz.cng.stanice.data.ServiceState
+import cz.cng.stanice.data.payback
+import cz.cng.stanice.data.serviceStatus
 import cz.cng.stanice.data.totals
 import cz.cng.stanice.dateTime
 import cz.cng.stanice.duration
@@ -63,6 +68,7 @@ fun HomeScreen(
     onEnd: (Session) -> Unit,
     onOpen: (Session) -> Unit,
     onSettings: () -> Unit,
+    onService: () -> Unit,
     modifier: Modifier = Modifier,
     now: Long = System.currentTimeMillis(),
 ) {
@@ -89,6 +95,16 @@ fun HomeScreen(
             OutlinedButton(onStart, Modifier.fillMaxWidth()) { Text("Začít další plnění") }
         }
 
+        val urgent = data.serviceStatus().filter { it.state == ServiceState.DUE || it.state == ServiceState.SOON }
+        if (urgent.isNotEmpty()) {
+            val due = urgent.count { it.state == ServiceState.DUE }
+            val first = urgent.first()
+            Notice(
+                (if (due > 0) "Servis kompresoru je potřeba" else "Blíží se servis kompresoru") + ": ${first.item.name}, ${first.text()}" +
+                    if (urgent.size > 1) " (a další: ${urgent.size - 1})." else ".",
+                warning = true,
+            ) { TextButton(onService) { Text("Otevřít servis") } }
+        }
         if (s.price == null || s.electricityPrice == null) {
             Notice("Zadejte cenu plynu a elektřiny od dodavatele, aby šly spočítat náklady.", warning = true) {
                 TextButton(onSettings) { Text("Otevřít nastavení") }
@@ -107,6 +123,7 @@ fun HomeScreen(
 
         MonthCard(data)
         PaybackCard(data)
+        ServiceCard(data, onService)
         data.finished.firstOrNull()?.let {
             Section("Poslední tankování", icon = Icons.Filled.History) { SessionRow(data, it) { onOpen(it) } }
         }
@@ -219,16 +236,45 @@ private fun MonthCard(data: AppData) {
 
 @Composable
 private fun PaybackCard(data: AppData) {
-    val price = data.settings.purchasePrice?.takeIf { it > 0 } ?: return
-    // A guest pays for the gas, so only the household's own refuelling saves money.
-    val saved = data.totals(null) { !data.isGuest(it) }.runningSaving
+    val p = data.payback() ?: return
     Section("Návratnost stanice", icon = Icons.Filled.Savings) {
-        LinearProgressIndicator({ (saved / price).toFloat().coerceIn(0f, 1f) }, Modifier.fillMaxWidth().height(8.dp), drawStopIndicator = {})
-        ValueRow("Ušetřeno proti pumpě", saved.kc())
-        ValueRow("Pořizovací cena", price.kc())
+        Text(p.saved.kc(), style = MaterialTheme.typography.displaySmall)
         Text(
-            "Počítá se z tankování zapsaných v aplikaci, po odečtení plynu a elektřiny.",
+            "ušetřeno proti ${data.settings.pumpName} z pořizovací ceny ${p.price.kc()}",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        LinearProgressIndicator({ (p.saved / p.price).toFloat().coerceIn(0f, 1f) }, Modifier.fillMaxWidth().height(8.dp), drawStopIndicator = {})
+        if (p.saved >= p.price) {
+            ValueRow("Stanice je zaplacená, navíc jste ušetřili", (p.saved - p.price).kc(), strong = true)
+        } else {
+            ValueRow("Zbývá", p.remaining.kc())
+            p.paidOn?.let { ValueRow("Zaplatí se přibližně", "${MONTHS[it.monthValue - 1].lowercase()} ${it.year}", strong = true) }
+        }
+        p.perYear?.let { ValueRow("Úspora za rok", it.kc()) }
+        if (p.serviceCost > 0) ValueRow("Odečtený servis", p.serviceCost.kc())
+        Text(
+            when {
+                p.perYear == null -> "Odhad se ukáže po prvním tankování s cenou a zadání ročního množství v nastavení."
+                p.perYear <= 0 -> "Při současných cenách stanice proti pumpě nešetří."
+                p.fromRecords -> "Odhad podle vašeho dosavadního tankování a cen."
+                else -> "Odhad podle ročního množství z nastavení. Po dvou měsících se bude počítat ze skutečného tankování."
+            },
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+@Composable
+private fun ServiceCard(data: AppData, onOpen: () -> Unit) {
+    val list = data.serviceStatus()
+    val next = list.firstOrNull { it.state != ServiceState.UNKNOWN }
+    Section("Servis kompresoru", icon = Icons.Filled.Build) {
+        if (next == null) {
+            Text("Zapište, kdy se dělal poslední servis, a aplikace bude hlídat další.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            Text(next.item.name, style = MaterialTheme.typography.bodyLarge)
+            Text(next.text(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        OutlinedButton(onOpen, Modifier.fillMaxWidth()) { Text("Otevřít servis") }
     }
 }

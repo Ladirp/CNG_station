@@ -61,6 +61,7 @@ import cz.cng.stanice.ui.InviteDialog
 import cz.cng.stanice.ui.JoinScreen
 import cz.cng.stanice.ui.ReportsScreen
 import cz.cng.stanice.ui.WelcomeScreen
+import cz.cng.stanice.ui.ServiceScreen
 import cz.cng.stanice.ui.SettingsActions
 import cz.cng.stanice.ui.SettingsScreen
 import androidx.activity.compose.BackHandler
@@ -72,16 +73,21 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val repo = Repo.get(this)
-        if (savedInstanceState == null) invited = invitation(intent)
-        setContent { App(repo, invited) { invited = "" } }
+        if (savedInstanceState == null) {
+            invited = invitation(intent)
+            fill = intent.action == FillWidget.ACTION_FILL
+        }
+        setContent { App(repo, invited, { invited = "" }, fill) { fill = false } }
     }
 
     private var invited by mutableStateOf("")
+    private var fill by mutableStateOf(false)
 
     private fun invitation(intent: Intent?) = intent?.data?.takeIf { it.scheme == Invite.SCHEME }?.toString() ?: ""
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.action == FillWidget.ACTION_FILL) fill = true
         invitation(intent).takeIf { it.isNotEmpty() }?.let { invited = it }
     }
 
@@ -100,7 +106,7 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun App(repo: Repo, invited: String, onInviteUsed: () -> Unit) {
+private fun App(repo: Repo, invited: String, onInviteUsed: () -> Unit, fill: Boolean, onFillUsed: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val data by repo.data.collectAsStateWithLifecycle()
@@ -112,7 +118,18 @@ private fun App(repo: Repo, invited: String, onInviteUsed: () -> Unit) {
     var release by remember { mutableStateOf<Release?>(null) }
     var joining by rememberSaveable { mutableStateOf(false) }
     var inviting by remember { mutableStateOf<Access?>(null) }
+    var servicing by rememberSaveable { mutableStateOf(false) }
     val snack = remember { SnackbarHostState() }
+
+    LaunchedEffect(fill) {
+        // Tapped on the home screen widget: end the running refuelling, or start a new one.
+        if (fill && local.personId != null && filling.isEmpty()) {
+            detail = ""
+            servicing = false
+            filling = data.runningSessions.firstOrNull()?.id ?: "new"
+        }
+        if (fill) onFillUsed()
+    }
 
     LaunchedEffect(Unit) {
         // Offline or GitHub unavailable: the app simply works on.
@@ -145,6 +162,7 @@ private fun App(repo: Repo, invited: String, onInviteUsed: () -> Unit) {
                     if (ending != null) detail = id
                     filling = ""
                 }, onBack = { filling = "" })
+            servicing -> ServiceScreen(data, repo::saveService, repo::saveSettings) { servicing = false }
             session != null -> DetailScreen(repo, data, session, repo::save) { detail = "" }
             else -> Scaffold(
                 topBar = {
@@ -165,7 +183,7 @@ private fun App(repo: Repo, invited: String, onInviteUsed: () -> Unit) {
                 val m = Modifier.padding(pad)
                 BackHandler(tab != Tab.HOME) { tab = Tab.HOME }
                 when (tab) {
-                    Tab.HOME -> HomeScreen(data, local, { filling = "new" }, { filling = it.id }, { detail = it.id }, { tab = Tab.SETTINGS }, m)
+                    Tab.HOME -> HomeScreen(data, local, { filling = "new" }, { filling = it.id }, { detail = it.id }, { tab = Tab.SETTINGS }, { servicing = true }, m)
                     Tab.HISTORY -> HistoryScreen(data, { detail = it.id }, m)
                     Tab.REPORTS -> ReportsScreen(data, { shareCsv(context, data.toCsv()) }, m)
                     Tab.SETTINGS -> SettingsScreen(

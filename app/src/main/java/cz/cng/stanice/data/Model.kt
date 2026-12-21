@@ -43,6 +43,9 @@ data class SharedSettings(
     val yearlyKg: Double? = null,
     val serviceYearly: Double? = null,
     val place: Place? = null,
+    /** Saved against the pump before this app was used. */
+    val savedBefore: Double? = null,
+    val serviceItems: List<ServiceItem> = DEFAULT_SERVICE,
     val pumpName: String = "MOL Mohelnice",
     val pumpPrice: Double? = 48.90,
     val averagePrice: Double? = 49.74,
@@ -108,6 +111,7 @@ data class AppData(
     val version: Int = 1,
     val settings: SharedSettings = SharedSettings(),
     val sessions: List<Session> = emptyList(),
+    val service: List<ServiceRecord> = emptyList(),
 ) {
     val visible: List<Session> get() = sessions.filter { !it.deleted }
     val finished: List<Session> get() = visible.filter { it.endedAt != null }.sortedByDescending { it.startedAt }
@@ -135,5 +139,6 @@ fun merge(a: AppData, b: AppData): AppData {
             vehicles = newer.vehicles + older.vehicles.filter { v -> newer.vehicles.none { it.id == v.id } },
         ),
         sessions = sessions,
+        service = (a.service + b.service).groupBy { it.id }.map { (_, v) -> v.maxBy { it.updatedAt } }.sortedWith(compareBy({ it.at }, { it.id })),
     )
 }

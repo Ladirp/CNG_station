@@ -5,7 +5,7 @@ Android aplikace pro záznam a vyhodnocení tankování CNG z domácí plnicí s
 **Stažení:** https://github.com/Ladirp/CNG_station/releases/latest
 
 ## Stav
-ver.0.5: venkovní teplota, odečet hned po vypnutí a vibrace, čeká na vyzkoušení v telefonu a první kalibraci.
+ver.0.6: návratnost, servis a widget, čeká na vyzkoušení v telefonu a první kalibraci.
 
 ## Jak se počítá
 - m³ = plynoměr (kalibrační plnění), jinak motohodiny × výkon z kalibrace; do první kalibrace odhad z katalogu.
@@ -25,6 +25,12 @@ ver.0.5: venkovní teplota, odečet hned po vypnutí a vibrace, čeká na vyzkou
 3. na PC ve složce `data-zaloha` po spuštění `Zaloha_dat_na_PC.ps1`.
 
 Toto úložiště je veřejné, data z tankování sem nepatří (`data-zaloha` je v `.gitignore`).
+
+## Servis kompresoru
+Úkony a intervaly (`data/Service.kt`) jsou z návodu výrobce pro MCH-10-14 CNG, tabulka 7.4 a kapitoly 7.6 až 7.11 (manualslib.com, manuál 2422382, je i česky). Čísla dílů jsou z katalogu LP-CNG1014-0415, který poslal Alda. Upozornění je v aplikaci na úvodní obrazovce: desetinu intervalu (5 až 50 h) nebo 30 dní předem.
+
+## Návratnost
+Úspora = cena u pumpy − plyn − elektřina (bez hostů) + ušetřeno dříve − zapsané náklady servisu. Odhad data zaplacení: do 60 dní a 5 plnění podle ročního množství z nastavení, pak ze skutečnosti.
 
 ## Další uživatelé
 Nastavení -> Připojit dalšího uživatele odkazem. Odkaz nese přístup k záloze zašifrovaný kódem (PBKDF2 + AES-GCM), kód se předává zvlášť. Stránka pozvánky je `docs/index.html` (GitHub Pages, větev main, složka /docs).
@@ -54,3 +60,4 @@ ML Kit v telefonu: živý obraz i fotka, čtyři úpravy kontrastu, kontrola pod
 - 2026-12-20: sestavení ver.0.5 na GitHubu spadlo, protože Robolectric nestáhl Android. Doplněna cache, druhý pokus testů a číslování verzí podle posledního vydání.
 - 2026-12-20: krátké zavibrování po přečtení číslic z fotky nebo živého obrazu.
 - 2026-12-21: číslování podle posledního vydání selhalo (vyšlo 0.1 a 0.2 místo 0.5), nahrazeno počtem commitů.
+- 2026-12-21: ver.0.6, návratnost s odhadem zaplacení, servis kompresoru, widget Začít/Ukončit plnění.

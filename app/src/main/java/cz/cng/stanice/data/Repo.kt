@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.core.content.edit
+import cz.cng.stanice.FillWidget
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.Json
@@ -81,6 +82,7 @@ class Repo private constructor(private val context: Context) {
         if (file.exists()) file.copyTo(backup, overwrite = true)
         check(tmp.renameTo(file)) { "Data se nepodařilo uložit" }
         _data.value = new
+        FillWidget.refresh(context, new)
     }
 
     @Synchronized
@@ -88,6 +90,15 @@ class Repo private constructor(private val context: Context) {
         val s = session.copy(updatedAt = System.currentTimeMillis())
         val d = _data.value
         write(d.copy(sessions = d.sessions.filter { it.id != s.id } + s))
+        SyncWorker.enqueue(context)
+    }
+
+    @Synchronized
+    fun saveService(records: List<ServiceRecord>) {
+        val now = System.currentTimeMillis()
+        val d = _data.value
+        val ids = records.map { it.id }.toSet()
+        write(d.copy(service = d.service.filter { it.id !in ids } + records.map { it.copy(updatedAt = now) }))
         SyncWorker.enqueue(context)
     }
 
