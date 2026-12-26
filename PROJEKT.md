@@ -5,7 +5,7 @@ Android aplikace pro záznam a vyhodnocení tankování CNG z domácí plnicí s
 **Stažení:** https://github.com/Ladirp/CNG_station/releases/latest
 
 ## Stav
-ver.0.6: návratnost, servis a widget, čeká na vyzkoušení v telefonu a první kalibraci.
+ver.0.7: cena u pumpy vždy vidět a s historií, čeká na vyzkoušení v telefonu a první kalibraci.
 
 ## Jak se počítá
 - m³ = plynoměr (kalibrační plnění), jinak motohodiny × výkon z kalibrace; do první kalibrace odhad z katalogu.
@@ -31,6 +31,9 @@ Toto úložiště je veřejné, data z tankování sem nepatří (`data-zaloha` 
 
 ## Návratnost
 Úspora = cena u pumpy − plyn − elektřina (bez hostů) + ušetřeno dříve − zapsané náklady servisu. Odhad data zaplacení: do 60 dní a 5 plnění podle ročního množství z nastavení, pak ze skutečnosti.
+
+## Cena u pumpy
+Historie cen je v `AppData.pumpHistory` (jedna cena za den, sdílí se zálohou). Aktuální cena = poslední záznam. Automaticky z oficiálního REST API MapaPump.cz (`/stations/search`, `/stations/{id}/prices`): potřebuje osobní klíč uživatele (zdarma 100 dotazů měsíčně, nesdílet), aplikace se ptá nejvýš jednou za 20 hodin. Tvar odpovědi API není zdokumentovaný, čtení je tolerantní a bez skutečného klíče neověřené. Čtení HTML (mbenzin, mapapump) provozovatelé nechtějí, proto se nepoužívá.
 
 ## Další uživatelé
 Nastavení -> Připojit dalšího uživatele odkazem. Odkaz nese přístup k záloze zašifrovaný kódem (PBKDF2 + AES-GCM), kód se předává zvlášť. Stránka pozvánky je `docs/index.html` (GitHub Pages, větev main, složka /docs).
@@ -61,3 +64,4 @@ ML Kit v telefonu: živý obraz i fotka, čtyři úpravy kontrastu, kontrola pod
 - 2026-12-20: krátké zavibrování po přečtení číslic z fotky nebo živého obrazu.
 - 2026-12-21: číslování podle posledního vydání selhalo (vyšlo 0.1 a 0.2 místo 0.5), nahrazeno počtem commitů.
 - 2026-12-21: ver.0.6, návratnost s odhadem zaplacení, servis kompresoru, widget Začít/Ukončit plnění.
+- 2026-12-26: ver.0.7, cena u pumpy vždy na úvodní obrazovce, historie cen s grafem, stahování z MapaPump s osobním klíčem.

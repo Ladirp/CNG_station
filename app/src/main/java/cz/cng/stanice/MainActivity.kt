@@ -46,6 +46,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.cng.stanice.data.Access
 import cz.cng.stanice.data.Invite
+import cz.cng.stanice.data.MapaPump
 import cz.cng.stanice.data.Release
 import cz.cng.stanice.data.Repo
 import cz.cng.stanice.data.SyncWorker
@@ -134,6 +135,7 @@ private fun App(repo: Repo, invited: String, onInviteUsed: () -> Unit, fill: Boo
     LaunchedEffect(Unit) {
         // Offline or GitHub unavailable: the app simply works on.
         release = runCatching { Updater.check() }.getOrNull()
+        repo.refreshPumpPrice()
     }
 
     val dark = when (local.theme) {
@@ -211,6 +213,10 @@ private fun App(repo: Repo, invited: String, onInviteUsed: () -> Unit, fill: Boo
                                 if (inviting == null) scope.launch { snack.showSnackbar("Nejdřív zapněte zálohu na GitHub, přes ni se data sdílejí") }
                             },
                             join = { joining = true },
+                            savePumpPrice = repo::savePumpPrice,
+                            setMapaPumpKey = repo::setMapaPumpKey,
+                            searchStations = { q -> MapaPump.search(repo.mapaPumpKey() ?: "", q) },
+                            refreshPump = { repo.refreshPumpPrice(force = true) },
                             openUrl = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) },
                         ),
                         m,

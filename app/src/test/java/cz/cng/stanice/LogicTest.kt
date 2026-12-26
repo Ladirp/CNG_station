@@ -208,6 +208,28 @@ class LogicTest {
         assertNull(d.copy(settings = d.settings.copy(purchasePrice = null)).payback())
     }
 
+    @Test fun pumpPricesAreKeptPerDay() {
+        val a = listOf(PumpPrice("2026-12-20", 48.9, "ručně", 1), PumpPrice("2026-12-27", 47.9, "MapaPump", 5))
+        val b = listOf(PumpPrice("2026-12-27", 48.5, "ručně", 9), PumpPrice("2026-12-24", 49.9, "MapaPump", 2))
+        val m = mergePumpHistory(a, b)
+        assertEquals(listOf("2026-12-20", "2026-12-24", "2026-12-27"), m.map { it.date })
+        assertEquals(48.5, m.last().price, 0.0)
+        assertEquals(m, mergePumpHistory(b, a))
+        assertEquals(48.5, AppData(pumpHistory = m).pumpPrice!!, 0.0)
+        assertEquals("27. 12. 2026", AppData(pumpHistory = m).pumpPriceDate)
+    }
+
+    @Test fun mapaPumpAnswersAreRead() {
+        assertEquals(48.9, parseCngPrice("""{"data":{"station":{"id":1142,"name":"MOL"},"prices":{"natural95":{"price":39.1},"cng":{"price":48.9,"age_hours":5}}}}""")!!, 0.0)
+        assertEquals(48.9, parseCngPrice("""{"data":{"prices":[{"fuel":"diesel","price":40.9},{"fuel":"CNG","price_czk":"48,90"}]}}""")!!, 0.0)
+        assertEquals(48.9, parseCngPrice("""{"data":{"prices":{"cng":48.9}}}""")!!, 0.0)
+        assertNull(parseCngPrice("""{"data":{"prices":{"natural95":{"price":39.1}}}}"""))
+        val st = parseStations("""{"data":[{"id":1142,"brand":"MOL","city":"Mohelnice","address":"Třebovská","prices":{"cng":{"price":48.9}}},{"id":7,"name":"Orlen"}],"meta":{"request_id":"x"}}""")
+        assertEquals(listOf(1142, 7), st.map { it.id })
+        assertEquals("MOL, Mohelnice, Třebovská", st[0].name)
+        assertEquals(48.9, st[0].price!!, 0.0)
+    }
+
     @Test fun releaseIsParsed() {
         val r = parseRelease("""{"body":"CNG stanice v1.7\n\nOprava\n\nversionCode: 107\nversionName: 1.7\n","assets":[{"name":"CNG_stanice.apk","browser_download_url":"https://x/a.apk"}]}""")!!
         assertEquals(Release(107, "1.7", "Oprava", "https://x/a.apk"), r)

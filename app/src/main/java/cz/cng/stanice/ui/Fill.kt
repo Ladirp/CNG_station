@@ -51,6 +51,7 @@ import cz.cng.stanice.data.Repo
 import cz.cng.stanice.data.Session
 import cz.cng.stanice.data.Vehicle
 import cz.cng.stanice.data.Weather
+import cz.cng.stanice.data.pumpPrice
 import cz.cng.stanice.temp
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.LaunchedEffect
@@ -250,7 +251,7 @@ fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: Stri
                                     odometerKm = odometer.toIntOrNull(), temperature = temperature.temp(), note = note.trim(), photos = session.photos + photos,
                                     pricePerM3 = data.settings.pricePerM3, electricityPrice = data.settings.electricityPrice,
                                     electricityPriceLow = data.settings.electricityPriceLow, lowHours = data.settings.lowHours,
-                                    pumpPrice = data.settings.pumpPrice,
+                                    pumpPrice = data.pumpPrice,
                                 )
                             },
                         )

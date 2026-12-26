@@ -43,6 +43,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import cz.cng.stanice.data.AppData
 import cz.cng.stanice.data.LocalPrefs
+import cz.cng.stanice.data.pumpPrice
+import cz.cng.stanice.data.pumpPriceDate
 import cz.cng.stanice.data.Period
 import cz.cng.stanice.data.PeriodKind
 import cz.cng.stanice.data.Session
@@ -171,12 +173,11 @@ private fun CostCard(data: AppData, now: Long) {
     ) {
         Text("Cena 1 kg CNG doma", color = soft, style = MaterialTheme.typography.titleMedium)
         if (gas == null) {
-            Text("Zadejte cenu plynu a tady uvidíte skutečnou cenu za kilogram.", color = Color.White)
-            return@Column
-        }
+            Text("Zadejte cenu plynu od dodavatele a tady uvidíte skutečnou cenu za kilogram doma.", color = Color.White)
+        } else {
         val total = gas + (electricity ?: 0.0) + (station ?: 0.0)
         Text(total.kc(2), color = Color.White, style = MaterialTheme.typography.displayMedium)
-        s.pumpPrice?.let { pump ->
+        data.pumpPrice?.let { pump ->
             val diff = pump - total
             val text = "O ${kotlin.math.abs(diff).kc(2)} ${if (diff >= 0) "levněji" else "dráž"} než ${s.pumpName}"
             Row(
@@ -205,7 +206,8 @@ private fun CostCard(data: AppData, now: Long) {
             }
         }
         HorizontalDivider(color = Color.White.copy(alpha = 0.18f))
-        listOf(s.pumpName to s.pumpPrice, "Průměr ČR" to s.averagePrice).forEach { (name, v) ->
+        }
+        listOf(s.pumpName to data.pumpPrice, "Průměr ČR" to s.averagePrice).forEach { (name, v) ->
             if (v != null) {
                 Row {
                     Text(name, Modifier.weight(1f), color = soft, style = MaterialTheme.typography.bodyMedium)
@@ -213,7 +215,7 @@ private fun CostCard(data: AppData, now: Long) {
                 }
             }
         }
-        Text("Ceny u pump k ${s.pumpPriceDate}", color = soft, style = MaterialTheme.typography.bodySmall)
+        Text("Cena u pumpy k ${data.pumpPriceDate ?: s.pumpPriceDate}, průměr ČR k ${s.pumpPriceDate}", color = soft, style = MaterialTheme.typography.bodySmall)
     }
 }
 

@@ -116,6 +116,7 @@ fun ReportsScreen(data: AppData, onExport: () -> Unit, modifier: Modifier = Modi
                 data.consumption(v.id)?.let { ValueRow("   průměrná spotřeba CNG", "${it.fmt(2)} kg / 100 km") }
             }
         }
+        PumpHistorySection(data)
         val bands = data.byTemperature()
         if (bands.isNotEmpty()) {
             Section("Plnění podle venkovní teploty", icon = Icons.Filled.Thermostat) {

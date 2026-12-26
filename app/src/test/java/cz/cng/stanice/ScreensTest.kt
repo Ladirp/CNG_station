@@ -67,6 +67,7 @@ class ScreensTest {
         }
     }
     @Test fun homeDark() = shot("home_tmavy", true) { HomeScreen(serviced, local, {}, {}, {}, {}, {}) }
+    @Test fun homeNoGasPrice() = shot("home_bez_ceny_plynu", true) { HomeScreen(AppData(), LocalPrefs("alda", hasToken = true), {}, {}, {}, {}, {}) }
     @Test fun homeEmpty() = shot("home_prazdny") { HomeScreen(AppData(), LocalPrefs("janca"), {}, {}, {}, {}, {}) }
     @Test fun homeRunningDark() = shot("home_plneni_tmavy", true) {
         HomeScreen(data.copy(sessions = data.sessions + s("9", "janca", "octavia", day(2026, 12, 20), 119.5, 1.0).copy(endedAt = null, hoursEnd = null)), LocalPrefs("janca"), {}, {}, {}, {}, {})

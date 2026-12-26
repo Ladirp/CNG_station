@@ -38,6 +38,10 @@ import cz.cng.stanice.BuildConfig
 import cz.cng.stanice.data.AppData
 import cz.cng.stanice.data.LocalPrefs
 import cz.cng.stanice.data.Place
+import cz.cng.stanice.data.PumpPrice
+import cz.cng.stanice.data.PumpStation
+import cz.cng.stanice.data.pumpPrice
+import cz.cng.stanice.data.pumpPriceDate
 import cz.cng.stanice.data.PriceMode
 import cz.cng.stanice.data.Weather
 import kotlinx.coroutines.launch
@@ -65,6 +69,10 @@ class SettingsActions(
     val invite: () -> Unit = {},
     val join: () -> Unit = {},
     val openUrl: (String) -> Unit = {},
+    val savePumpPrice: (PumpPrice) -> Unit = {},
+    val setMapaPumpKey: (String?) -> Unit = {},
+    val searchStations: suspend (String) -> List<PumpStation> = { emptyList() },
+    val refreshPump: suspend () -> String? = { null },
 )
 
 @Composable
@@ -80,7 +88,7 @@ fun SettingsScreen(data: AppData, local: LocalPrefs, act: SettingsActions, modif
         PriceSection(s, act.save)
         StationSection(data, act.save)
         PlaceSection(s, act.save)
-        PumpSection(s, act.save)
+        PumpSection(data, local, act)
         CalibrationSection(data, act.save)
         BackupSection(local, act)
         Section("Další uživatelé", icon = Icons.Filled.GroupAdd) {
@@ -170,21 +178,71 @@ private fun StationSection(data: AppData, save: (SharedSettings) -> Unit) {
 }
 
 @Composable
-private fun PumpSection(s: SharedSettings, save: (SharedSettings) -> Unit) {
+private fun PumpSection(data: AppData, local: LocalPrefs, act: SettingsActions) {
+    val s = data.settings
     var name by remember(s) { mutableStateOf(s.pumpName) }
-    var price by remember(s) { mutableStateOf(s.pumpPrice.edit()) }
+    var price by remember(data.pumpPrice) { mutableStateOf(data.pumpPrice.edit()) }
     var avg by remember(s) { mutableStateOf(s.averagePrice.edit()) }
-    FoldSection("Srovnání s pumpou", "${s.pumpName}: ${s.pumpPrice?.let { "${it.fmt(2)} Kč/kg" } ?: "bez ceny"}", Icons.Filled.Balance) {
+    var key by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf(s.pumpName) }
+    var found by remember { mutableStateOf<List<PumpStation>>(emptyList()) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    FoldSection("Srovnání s pumpou", "${s.pumpName}: ${data.pumpPrice?.let { "${it.fmt(2)} Kč/kg k ${data.pumpPriceDate}" } ?: "bez ceny"}", Icons.Filled.Balance) {
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Čerpací stanice") }, singleLine = true)
-        NumberField("Cena CNG", price, { price = it }, unit = "Kč/kg")
+        NumberField("Cena CNG dnes", price, { price = it }, unit = "Kč/kg", hint = "Uloží se do historie cen s dnešním datem.")
         NumberField("Průměr ČR", avg, { avg = it }, unit = "Kč/kg", hint = "Naposledy zadáno ${s.pumpPriceDate}")
         Button(
             {
                 val d = LocalDate.now()
-                save(s.copy(pumpName = name.trim(), pumpPrice = price.num(), averagePrice = avg.num(), pumpPriceDate = "${d.dayOfMonth}. ${d.monthValue}. ${d.year}"))
+                price.num()?.takeIf { it != data.pumpPrice }?.let { act.savePumpPrice(PumpPrice(d.toString(), it, "ručně")) }
+                if (name.trim() != s.pumpName || avg.num() != s.averagePrice) {
+                    act.save(s.copy(pumpName = name.trim(), averagePrice = avg.num(), pumpPriceDate = "${d.dayOfMonth}. ${d.monthValue}. ${d.year}"))
+                }
             },
             Modifier.fillMaxWidth(), enabled = ok(price, avg),
         ) { Text("Uložit srovnání") }
+
+        Text("Automatická cena z MapaPump", style = MaterialTheme.typography.titleSmall)
+        if (!local.hasMapaPump) {
+            Text(
+                "Cenu může aplikace jednou denně stáhnout z MapaPump.cz. Potřebuje váš osobní klíč: zaregistrujte se zdarma, v profilu otevřete „AI asistenti a API“ a vytvořte klíč. Klíč zůstane zašifrovaný jen v tomto telefonu.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton({ act.openUrl("https://mapapump.cz/") }, Modifier.fillMaxWidth()) { Text("Otevřít MapaPump.cz") }
+            OutlinedTextField(
+                key, { key = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Klíč MapaPump") }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            )
+            Button({ act.setMapaPumpKey(key); key = "" }, Modifier.fillMaxWidth(), enabled = key.length >= 10) { Text("Uložit klíč") }
+        } else {
+            if (s.pumpStationId == null) Text("Najděte stanici, ze které se má cena brát.")
+            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Hledat stanici") }, singleLine = true)
+            OutlinedButton({
+                message = "Hledám…"
+                scope.launch {
+                    message = try {
+                        found = act.searchStations(query)
+                        if (found.isEmpty()) "Nic jsem nenašel." else null
+                    } catch (e: Exception) {
+                        e.message ?: "Hledání se nepovedlo."
+                    }
+                }
+            }, Modifier.fillMaxWidth(), enabled = query.trim().length >= 3) { Text("Najít stanici") }
+            found.forEach { st ->
+                OutlinedButton({ act.save(s.copy(pumpStationId = st.id)); found = emptyList(); message = "Stanice uložena." }, Modifier.fillMaxWidth()) {
+                    Text(st.name + (st.price?.let { " · ${it.fmt(2)} Kč/kg" } ?: ""))
+                }
+            }
+            if (s.pumpStationId != null) {
+                Button({
+                    message = "Stahuji…"
+                    scope.launch { message = act.refreshPump() ?: "Cena stažena." }
+                }, Modifier.fillMaxWidth()) { Text("Stáhnout cenu teď") }
+            }
+            message?.let { Text(it) }
+            TextButton({ act.setMapaPumpKey(null) }) { Text("Odebrat klíč z tohoto telefonu") }
+        }
     }
 }
 

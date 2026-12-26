@@ -30,6 +30,7 @@ data class LocalPrefs(
     val dataRepo: String = "Ladirp/CNG_station-data",
     val hasToken: Boolean = false,
     val dynamicColor: Boolean = false,
+    val hasMapaPump: Boolean = false,
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val lastSync: Long = 0,
     val syncError: String? = null,
@@ -51,6 +52,7 @@ class Repo private constructor(private val context: Context) {
             dataRepo = prefs.getString("repo", null) ?: LocalPrefs().dataRepo,
             hasToken = prefs.contains("token"),
             dynamicColor = prefs.getBoolean("dynamic", false),
+            hasMapaPump = prefs.contains("mapapump"),
             theme = ThemeMode.entries.find { it.name == prefs.getString("theme", null) } ?: ThemeMode.SYSTEM,
             lastSync = prefs.getLong("lastSync", 0),
             syncError = prefs.getString("syncError", null),
@@ -100,6 +102,38 @@ class Repo private constructor(private val context: Context) {
         val ids = records.map { it.id }.toSet()
         write(d.copy(service = d.service.filter { it.id !in ids } + records.map { it.copy(updatedAt = now) }))
         SyncWorker.enqueue(context)
+    }
+
+    @Synchronized
+    fun savePumpPrice(price: PumpPrice) {
+        val d = _data.value
+        write(d.copy(pumpHistory = mergePumpHistory(d.pumpHistory, listOf(price.copy(at = System.currentTimeMillis())))))
+        SyncWorker.enqueue(context)
+    }
+
+    fun setMapaPumpKey(key: String?) {
+        prefs.edit { if (key == null) remove("mapapump") else putString("mapapump", encrypt(key)) }
+        _local.value = _local.value.copy(hasMapaPump = key != null)
+    }
+
+    fun mapaPumpKey(): String? = prefs.getString("mapapump", null)?.let { runCatching { decrypt(it) }.getOrNull() }
+
+    /** Asks MapaPump at most once a day, so the free 100 requests a month are never used up. */
+    suspend fun refreshPumpPrice(force: Boolean = false): String? {
+        val key = mapaPumpKey() ?: return null
+        val station = _data.value.settings.pumpStationId ?: return "Vyberte stanici"
+        val last = prefs.getLong("pumpAsked", 0)
+        if (!force && System.currentTimeMillis() - last < 20 * 3_600_000L) return null
+        prefs.edit { putLong("pumpAsked", System.currentTimeMillis()) }
+        return try {
+            val price = MapaPump.price(key, station)
+            savePumpPrice(PumpPrice(java.time.LocalDate.now().toString(), price, "MapaPump"))
+            null
+        } catch (e: MapaPumpException) {
+            e.message
+        } catch (e: java.io.IOException) {
+            "Cenu se nepodařilo stáhnout, zkuste to později"
+        }
     }
 
     @Synchronized

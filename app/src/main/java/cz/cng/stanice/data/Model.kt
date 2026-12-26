@@ -50,6 +50,8 @@ data class SharedSettings(
     val pumpPrice: Double? = 48.90,
     val averagePrice: Double? = 49.74,
     val pumpPriceDate: String = "20. 12. 2026",
+    /** MapaPump station chosen for automatic prices. */
+    val pumpStationId: Int? = null,
 ) {
     val pricePerM3: Double?
         get() = price?.let { if (priceMode == PriceMode.PER_M3) it else it * kwhPerM3 }
@@ -112,6 +114,7 @@ data class AppData(
     val settings: SharedSettings = SharedSettings(),
     val sessions: List<Session> = emptyList(),
     val service: List<ServiceRecord> = emptyList(),
+    val pumpHistory: List<PumpPrice> = PUMP_HISTORY_SEED,
 ) {
     val visible: List<Session> get() = sessions.filter { !it.deleted }
     val finished: List<Session> get() = visible.filter { it.endedAt != null }.sortedByDescending { it.startedAt }
@@ -139,6 +142,7 @@ fun merge(a: AppData, b: AppData): AppData {
             vehicles = newer.vehicles + older.vehicles.filter { v -> newer.vehicles.none { it.id == v.id } },
         ),
         sessions = sessions,
+        pumpHistory = mergePumpHistory(a.pumpHistory, b.pumpHistory),
         service = (a.service + b.service).groupBy { it.id }.map { (_, v) -> v.maxBy { it.updatedAt } }.sortedWith(compareBy({ it.at }, { it.id })),
     )
 }
