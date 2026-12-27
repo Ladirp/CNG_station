@@ -54,6 +54,7 @@ import cz.cng.stanice.data.ThemeMode
 import cz.cng.stanice.data.Updater
 import cz.cng.stanice.data.toCsv
 import cz.cng.stanice.ui.AppTheme
+import cz.cng.stanice.ui.BackfillScreen
 import cz.cng.stanice.ui.DetailScreen
 import cz.cng.stanice.ui.FillScreen
 import cz.cng.stanice.ui.HistoryScreen
@@ -120,6 +121,7 @@ private fun App(repo: Repo, invited: String, onInviteUsed: () -> Unit, fill: Boo
     var joining by rememberSaveable { mutableStateOf(false) }
     var inviting by remember { mutableStateOf<Access?>(null) }
     var servicing by rememberSaveable { mutableStateOf(false) }
+    var backfill by rememberSaveable { mutableStateOf(false) }
     val snack = remember { SnackbarHostState() }
 
     LaunchedEffect(fill) {
@@ -164,6 +166,7 @@ private fun App(repo: Repo, invited: String, onInviteUsed: () -> Unit, fill: Boo
                     if (ending != null) detail = id
                     filling = ""
                 }, onBack = { filling = "" })
+            backfill -> BackfillScreen(data, local.personId, { s -> repo.save(s); backfill = false; detail = s.id }) { backfill = false }
             servicing -> ServiceScreen(data, repo::saveService, repo::saveSettings) { servicing = false }
             session != null -> DetailScreen(repo, data, session, repo::save) { detail = "" }
             else -> Scaffold(
@@ -186,7 +189,7 @@ private fun App(repo: Repo, invited: String, onInviteUsed: () -> Unit, fill: Boo
                 BackHandler(tab != Tab.HOME) { tab = Tab.HOME }
                 when (tab) {
                     Tab.HOME -> HomeScreen(data, local, { filling = "new" }, { filling = it.id }, { detail = it.id }, { tab = Tab.SETTINGS }, { servicing = true }, m)
-                    Tab.HISTORY -> HistoryScreen(data, { detail = it.id }, m)
+                    Tab.HISTORY -> HistoryScreen(data, { detail = it.id }, m) { backfill = true }
                     Tab.REPORTS -> ReportsScreen(data, { shareCsv(context, data.toCsv()) }, m)
                     Tab.SETTINGS -> SettingsScreen(
                         data, local,

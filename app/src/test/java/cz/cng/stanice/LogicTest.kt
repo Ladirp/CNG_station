@@ -199,7 +199,7 @@ class LogicTest {
         val one = 7.14 * 48.9 - 212 - 24
         val x = s("a", day(2026, 12, 1)).copy(hoursStart = 1.0, hoursEnd = 2.0)
         val guest = s("g", day(2026, 12, 2), "host").copy(hoursStart = 2.0, hoursEnd = 9.0)
-        val d = AppData(settings = set.copy(savedBefore = 1000.0), sessions = listOf(x, guest), service = listOf(ServiceRecord("1", "oil", day(2026, 12, 3), 2.0, 500.0)))
+        val d = AppData(settings = set.copy(savedBefore = 1000.0, nominalM3PerHour = 10.0), sessions = listOf(x, guest), service = listOf(ServiceRecord("1", "oil", day(2026, 12, 3), 2.0, 500.0)))
         val p = d.payback(LocalDate.of(2026, 12, 21))!!
         assertEquals(one + 1000 - 500, p.saved, 1e-6)
         assertFalse(p.fromRecords)
@@ -248,6 +248,54 @@ class LogicTest {
         } finally {
             HourMeter.minutes = true
         }
+    }
+
+    @Test fun oldDataGetsTheMeasuredDefault() {
+        assertEquals(9.0, AppData(version = 1, settings = SharedSettings(nominalM3PerHour = 10.0)).migrate().settings.nominalM3PerHour, 0.0)
+        assertEquals(12.0, AppData(version = 1, settings = SharedSettings(nominalM3PerHour = 12.0)).migrate().settings.nominalM3PerHour, 0.0)
+        val v2 = AppData(settings = SharedSettings(nominalM3PerHour = 10.0))
+        assertEquals("changed by the user later, kept", 10.0, v2.migrate().settings.nominalM3PerHour, 0.0)
+    }
+
+    @Test fun updateFromVersion07KeepsEverything() {
+        // What ver.0.7 wrote: no meterMinutes, version 1, the user's own prices.
+        val old = """{"version":1,"settings":{"updatedAt":5,"priceMode":"PER_KWH","price":2.35,"kwhPerM3":10.55,"electricityPrice":6.1,
+            "electricityPriceLow":3.2,"purchasePrice":185000.0,"nominalM3PerHour":10.0,"pumpName":"MOL Mohelnice"},
+            "sessions":[{"id":"s1","personId":"alda","vehicleId":"caddy","startedAt":1,"endedAt":2,"hoursStart":16524.01,"hoursEnd":16526.30,
+            "pricePerM3":24.8,"updatedAt":3}],"pumpHistory":[{"date":"2026-12-26","price":48.9,"source":"ručně"}]}"""
+        val d = json.decodeFromString<AppData>(old).migrate()
+        assertEquals(2.35, d.settings.price!!, 0.0)
+        assertEquals(10.55, d.settings.kwhPerM3, 0.0)
+        assertEquals(6.1, d.settings.electricityPrice!!, 0.0)
+        assertEquals(3.2, d.settings.electricityPriceLow!!, 0.0)
+        assertEquals(185000.0, d.settings.purchasePrice!!, 0.0)
+        assertEquals(5L, d.settings.updatedAt)
+        assertTrue(d.settings.meterMinutes)
+        assertEquals(9.0, d.settings.nominalM3PerHour, 0.0)
+        assertEquals("stored readings are not converted", 16526.30, d.sessions.single().hoursEnd!!, 0.0)
+        assertEquals(24.8, d.sessions.single().pricePerM3!!, 0.0)
+        // A phone that already has newer prices keeps them when the old backup arrives.
+        val mine = d.copy(settings = d.settings.copy(price = 2.5, updatedAt = 9))
+        assertEquals(2.5, merge(mine, json.decodeFromString<AppData>(old).migrate()).settings.price!!, 0.0)
+    }
+
+    @Test fun pricesFromTheOtherPhoneAreNotWiped() {
+        val base = SharedSettings()
+        // Janča fills in the prices, Alda later changes only the place on his phone.
+        val janca = base.copy(price = 2.35, electricityPrice = 6.1).changedSince(base, 100)
+        val alda = base.copy(place = Place("Obec", "", 50.0, 15.0)).changedSince(base, 200)
+        val m = mergeSettings(alda, janca)
+        assertEquals(2.35, m.price!!, 0.0)
+        assertEquals(6.1, m.electricityPrice!!, 0.0)
+        assertEquals("Obec", m.place!!.name)
+        assertEquals(m, mergeSettings(janca, alda))
+        // A later change on purpose wins, also clearing a value.
+        val cleared = m.copy(electricityPrice = null).changedSince(m, 300)
+        assertNull(mergeSettings(cleared, janca).electricityPrice)
+        // Untouched settings on an older phone: the filled-in value is kept even if the empty phone is newer.
+        val empty = base.copy(updatedAt = 500)
+        val filled = base.copy(price = 2.0, updatedAt = 50)
+        assertEquals(2.0, mergeSettings(empty, filled).price!!, 0.0)
     }
 
     @Test fun releaseIsParsed() {

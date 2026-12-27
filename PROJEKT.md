@@ -5,7 +5,7 @@ Android aplikace pro záznam a vyhodnocení tankování CNG z domácí plnicí s
 **Stažení:** https://github.com/Ladirp/CNG_station/releases/latest
 
 ## Stav
-ver.0.8: motohodiny v hodinách a minutách, čeká na vyzkoušení v telefonu a první kalibraci.
+ver.0.9: zápis starších plnění, slučování nastavení po položkách, čeká na vyzkoušení v telefonu a první kalibraci.
 
 ## Jak se počítá
 - Motohodiny: displej ukazuje hodiny a minuty (16526.30 = 16526 h 30 min, Alda to ověřil podle časů fotek). Ukládá se číslo přesně z displeje, na hodiny se převádí až při výpočtu (`HourMeter`), proto se nic nepřevede dvakrát. Přepínač v Nastavení → Kalibrace vrací setiny hodiny.
@@ -32,6 +32,9 @@ Toto úložiště je veřejné, data z tankování sem nepatří (`data-zaloha` 
 
 ## Návratnost
 Úspora = cena u pumpy − plyn − elektřina (bez hostů) + ušetřeno dříve − zapsané náklady servisu. Odhad data zaplacení: do 60 dní a 5 plnění podle ročního množství z nastavení, pak ze skutečnosti.
+
+## Synchronizace nastavení
+Nastavení se mezi telefony slučuje po jednotlivých položkách (`mergeSettings`, mapa `changed` s časem úmyslné změny). Položka, kterou nikdo nezměnil, se vezme z telefonu, kde je vyplněná, takže prázdný telefon nepřepíše ceny z druhého. Lidé a auta se jen sčítají.
 
 ## Cena u pumpy
 Historie cen je v `AppData.pumpHistory` (jedna cena za den, sdílí se zálohou). Aktuální cena = poslední záznam. Automaticky z oficiálního REST API MapaPump.cz (`/stations/search`, `/stations/{id}/prices`): potřebuje osobní klíč uživatele (zdarma 100 dotazů měsíčně, nesdílet), aplikace se ptá nejvýš jednou za 20 hodin. Tvar odpovědi API není zdokumentovaný, čtení je tolerantní a bez skutečného klíče neověřené. Čtení HTML (mbenzin, mapapump) provozovatelé nechtějí, proto se nepoužívá.
@@ -67,3 +70,5 @@ ML Kit v telefonu: živý obraz i fotka, čtyři úpravy kontrastu, kontrola pod
 - 2026-12-21: ver.0.6, návratnost s odhadem zaplacení, servis kompresoru, widget Začít/Ukončit plnění.
 - 2026-12-26: ver.0.7, cena u pumpy vždy na úvodní obrazovce, historie cen s grafem, stahování z MapaPump s osobním klíčem.
 - 2026-12-27: ver.0.8, motohodiny čtené jako hodiny:minuty, upozornění na koncovku 60 až 99. Ověřeno na Aldových plněních z 27. 9. (9,48 m³/h) a 4. 10. (9,03 m³/h).
+- 2026-12-27: výchozí výkon 9 m³/h (podle Aldových plnění, data verze 2 převedou dřívějších 10), zápis staršího plnění v Historii, během plnění odhad nejpozdějšího vypnutí a varování, když přesáhne nízký tarif.
+- 2026-12-27: ver.0.9, slučování nastavení po položkách, aby ceny vyplněné na jednom telefonu nepřepsal druhý.

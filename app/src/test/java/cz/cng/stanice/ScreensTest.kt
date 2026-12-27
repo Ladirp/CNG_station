@@ -86,6 +86,7 @@ class ScreensTest {
         val pts = listOf(k("a", 0, -6.0, 10.9), k("b", 1, 2.0, 10.4), k("c", 3, 11.0, 10.1), k("d", 5, 19.0, 9.6), k("e", 6, 24.0, 9.5))
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(16.dp)) { CalibrationChart(pts, calibration(pts)!!) }
     }
+    @Test fun backfill() = shot("starsi_plneni", true) { BackfillScreen(data, "alda", {}, {}) }
     @Test fun guest() {
         shot("host") { DetailScreen(null, data, data.sessions.last(), {}, {}) }
         rule.onNodeWithText("K zaplacení").assertIsDisplayed()

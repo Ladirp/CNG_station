@@ -64,7 +64,7 @@ class Repo private constructor(private val context: Context) {
         for (f in listOf(file, backup)) {
             if (!f.exists()) continue
             try {
-                return json.decodeFromString<AppData>(f.readText())
+                return json.decodeFromString<AppData>(f.readText()).migrate()
             } catch (e: Exception) {
                 // Keep the unreadable file for recovery instead of overwriting it.
                 f.copyTo(File(context.filesDir, f.name + ".poskozeno-" + System.currentTimeMillis()), overwrite = true)
@@ -140,14 +140,14 @@ class Repo private constructor(private val context: Context) {
     @Synchronized
     fun saveSettings(settings: SharedSettings) {
         val d = _data.value
-        write(d.copy(settings = settings.copy(updatedAt = System.currentTimeMillis())))
+        write(d.copy(settings = settings.changedSince(d.settings, System.currentTimeMillis())))
         SyncWorker.enqueue(context)
     }
 
     /** Merges remote data in and returns the result. */
     @Synchronized
     fun mergeRemote(remote: AppData): AppData {
-        val merged = merge(_data.value, remote)
+        val merged = merge(_data.value, remote.migrate())
         write(merged)
         return merged
     }

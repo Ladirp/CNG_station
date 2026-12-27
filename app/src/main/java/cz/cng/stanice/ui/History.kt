@@ -12,6 +12,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -54,16 +56,18 @@ fun SessionRow(data: AppData, s: Session, onClick: () -> Unit) {
 }
 
 @Composable
-fun HistoryScreen(data: AppData, onOpen: (Session) -> Unit, modifier: Modifier = Modifier) {
+fun HistoryScreen(data: AppData, onOpen: (Session) -> Unit, modifier: Modifier = Modifier, onBackfill: () -> Unit = {}) {
     val groups = data.finished.groupBy { Period.of(PeriodKind.MONTH, it.startedAt.toDate()) }.toList()
     if (groups.isEmpty()) {
         Column(modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Text("Zatím tu není žádné tankování.", style = MaterialTheme.typography.titleMedium)
             Text("První začnete na úvodní obrazovce.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onBackfill) { Text("Zapsat starší plnění") }
         }
         return
     }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item { OutlinedButton(onBackfill, Modifier.fillMaxWidth()) { Text("Zapsat starší plnění") } }
         items(groups, key = { it.first.start.toString() }) { (period, list) ->
             Section(period.title) {
                 list.forEachIndexed { i, s ->

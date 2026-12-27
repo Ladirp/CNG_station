@@ -1,6 +1,9 @@
 package cz.cng.stanice.data
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 
 @Serializable
 data class Person(val id: String, val name: String, val defaultVehicleId: String? = null, val guest: Boolean = false)
@@ -14,6 +17,8 @@ enum class PriceMode { PER_M3, PER_KWH }
 @Serializable
 data class SharedSettings(
     val updatedAt: Long = 0,
+    /** When each setting was last changed on purpose. Phones are merged setting by setting, not as a whole. */
+    val changed: Map<String, Long> = emptyMap(),
     val people: List<Person> = listOf(
         Person("alda", "Alda", "caddy"),
         Person("janca", "Janča", "octavia"),
@@ -29,7 +34,7 @@ data class SharedSettings(
     val kwhPerM3: Double = 10.6,
     val kgPerM3: Double = 0.714,
     /** Catalogue output of the compressor, used only until the first calibration. */
-    val nominalM3PerHour: Double = 10.0,
+    val nominalM3PerHour: Double = 9.0,
     /** The hour meter shows minutes after the point (16526.30 = 16526 h 30 min). */
     val meterMinutes: Boolean = true,
     /** Electric power drawn by the running station. */
@@ -136,7 +141,7 @@ data class Session(
 
 @Serializable
 data class AppData(
-    val version: Int = 1,
+    val version: Int = 2,
     val settings: SharedSettings = SharedSettings(),
     val sessions: List<Session> = emptyList(),
     val service: List<ServiceRecord> = emptyList(),
@@ -154,21 +159,68 @@ data class AppData(
     val lastGas: Double? get() = visible.flatMap { listOf(it.gasStart, it.gasEnd) }.filterNotNull().maxOrNull()
 }
 
+/** Older data: the catalogue 10 m³/h was replaced by about 9 m³/h measured on the station. */
+fun AppData.migrate(): AppData = if (version >= 2) this else copy(
+    version = 2,
+    settings = if (settings.nominalM3PerHour == 10.0) settings.copy(nominalM3PerHour = 9.0) else settings,
+)
+
 fun merge(a: AppData, b: AppData): AppData {
     val sessions = (a.sessions + b.sessions)
         .groupBy { it.id }
         .map { (_, versions) -> versions.maxBy { it.updatedAt } }
         .sortedWith(compareBy({ it.startedAt }, { it.id }))
-    val (newer, older) = if (b.settings.updatedAt > a.settings.updatedAt) b.settings to a.settings else a.settings to b.settings
+    val settings = mergeSettings(a.settings, b.settings)
     return AppData(
         version = maxOf(a.version, b.version),
-        // People and cars are only ever added, so one added on the other phone must not get lost.
-        settings = newer.copy(
-            people = newer.people + older.people.filter { p -> newer.people.none { it.id == p.id } },
-            vehicles = newer.vehicles + older.vehicles.filter { v -> newer.vehicles.none { it.id == v.id } },
-        ),
+        settings = settings,
         sessions = sessions,
         pumpHistory = mergePumpHistory(a.pumpHistory, b.pumpHistory),
         service = (a.service + b.service).groupBy { it.id }.map { (_, v) -> v.maxBy { it.updatedAt } }.sortedWith(compareBy({ it.at }, { it.id })),
     )
+}
+
+/** Fields of the settings that are merged one by one; the bookkeeping fields are handled separately. */
+private val bookkeeping = setOf("updatedAt", "changed", "people", "vehicles")
+
+/**
+ * Takes each setting from the phone that changed it last. A setting nobody has touched yet comes
+ * from the phone where it is filled in, so an empty phone never wipes prices entered on the other one.
+ */
+fun mergeSettings(a: SharedSettings, b: SharedSettings): SharedSettings {
+    val ja = json.encodeToJsonElement(SharedSettings.serializer(), a).jsonObject
+    val jb = json.encodeToJsonElement(SharedSettings.serializer(), b).jsonObject
+    val (newer, older) = if (b.updatedAt > a.updatedAt) jb to ja else ja to jb
+    val newerChanged = if (newer === jb) b.changed else a.changed
+    val olderChanged = if (newer === jb) a.changed else b.changed
+    val fields = (ja.keys + jb.keys).filter { it !in bookkeeping }.associateWith { key ->
+        val n = newer[key] ?: JsonNull
+        val o = older[key] ?: JsonNull
+        val tn = newerChanged[key] ?: 0
+        val to = olderChanged[key] ?: 0
+        when {
+            to > tn -> o
+            tn > to -> n
+            n is JsonNull && o !is JsonNull -> o
+            else -> n
+        }
+    }
+    val merged = json.decodeFromJsonElement(SharedSettings.serializer(), JsonObject(newer + fields))
+    val newerS = if (newer === jb) b else a
+    val olderS = if (newer === jb) a else b
+    return merged.copy(
+        updatedAt = maxOf(a.updatedAt, b.updatedAt),
+        changed = (a.changed.keys + b.changed.keys).associateWith { maxOf(a.changed[it] ?: 0, b.changed[it] ?: 0) },
+        // People and cars are only ever added, so one added on the other phone must not get lost.
+        people = newerS.people + olderS.people.filter { p -> newerS.people.none { it.id == p.id } },
+        vehicles = newerS.vehicles + olderS.vehicles.filter { v -> newerS.vehicles.none { it.id == v.id } },
+    )
+}
+
+/** Marks the settings that differ from [before] as changed now. */
+fun SharedSettings.changedSince(before: SharedSettings, now: Long): SharedSettings {
+    val ja = json.encodeToJsonElement(SharedSettings.serializer(), before).jsonObject
+    val jb = json.encodeToJsonElement(SharedSettings.serializer(), this).jsonObject
+    val keys = (ja.keys + jb.keys).filter { it !in setOf("updatedAt", "changed") && ja[it] != jb[it] }
+    return copy(updatedAt = now, changed = changed + keys.associateWith { now })
 }

@@ -50,6 +50,7 @@ import cz.cng.stanice.data.PeriodKind
 import cz.cng.stanice.data.Session
 import cz.cng.stanice.data.calibration
 import cz.cng.stanice.data.isLow
+import cz.cng.stanice.data.lowShare
 import cz.cng.stanice.data.MONTHS
 import cz.cng.stanice.data.ServiceState
 import cz.cng.stanice.data.payback
@@ -57,6 +58,7 @@ import cz.cng.stanice.data.serviceStatus
 import cz.cng.stanice.data.totals
 import cz.cng.stanice.dateTime
 import cz.cng.stanice.duration
+import cz.cng.stanice.time
 import cz.cng.stanice.fmt
 import cz.cng.stanice.kc
 import java.time.LocalDate
@@ -149,8 +151,16 @@ private fun RunningCard(data: AppData, s: Session, now: Long, onEnd: () -> Unit,
         ValueRow("Odhadem natankováno", "${kg.fmt(1)} kg", strong = true)
         if (tank != null) {
             LinearProgressIndicator({ (kg / tank).toFloat() }, Modifier.fillMaxWidth().height(8.dp), drawStopIndicator = {})
-            Text("Prázdná nádrž (${tank.fmt(1, 0)} kg) se plní asi ${(tank / data.settings.kgPerM3 / rate).duration()}.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val full = tank / data.settings.kgPerM3 / rate
+            val stop = s.startedAt + (full * 3_600_000).toLong()
+            val set = data.settings
+            val inLow = set.electricityPriceLow == null || set.lowHours.lowShare(s.startedAt, stop) > 0.999
+            Text(
+                "Z prázdné nádrže (${tank.fmt(1, 0)} kg) se plní asi ${full.duration()}, kompresor by se vypnul nejpozději v ${stop.time()}." +
+                    if (inLow) "" else " Část plnění by pak šla ve vysokém tarifu.",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (inLow) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.tertiary,
+            )
         }
         Button(onEnd, Modifier.fillMaxWidth().height(56.dp)) { Text("Ukončit plnění") }
         TextButton(onOpen) { Text("Upravit nebo zrušit") }

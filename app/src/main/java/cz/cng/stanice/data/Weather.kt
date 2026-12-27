@@ -35,8 +35,11 @@ object Weather {
         val d1 = Instant.ofEpochMilli(from).atZone(zone).toLocalDate()
         val d2 = Instant.ofEpochMilli(maxOf(from, to)).atZone(zone).toLocalDate()
         try {
+            // The forecast service keeps about three months, older days come from the archive.
+            val old = d1.isBefore(java.time.LocalDate.now(zone).minusDays(80))
+            val host = if (old) "https://archive-api.open-meteo.com/v1/archive" else "https://api.open-meteo.com/v1/forecast"
             val text = get(
-                "https://api.open-meteo.com/v1/forecast?latitude=${"%.2f".format(java.util.Locale.ROOT, place.lat)}" +
+                "$host?latitude=${"%.2f".format(java.util.Locale.ROOT, place.lat)}" +
                     "&longitude=${"%.2f".format(java.util.Locale.ROOT, place.lon)}&hourly=temperature_2m" +
                     "&start_date=$d1&end_date=$d2&timezone=Europe%2FPrague",
             )
