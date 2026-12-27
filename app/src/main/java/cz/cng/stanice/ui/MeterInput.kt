@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import cz.cng.stanice.data.HourMeter
 import cz.cng.stanice.data.MeterKind
 import cz.cng.stanice.dateTime
 import cz.cng.stanice.edit
@@ -70,6 +71,7 @@ fun MeterInput(state: MeterState, last: Double?, onPhoto: () -> Unit) {
             hint = when {
                 state.failed -> "Číslice se nepodařilo přečíst, opište je prosím ručně."
                 state.shot != null && !state.reading -> "Vyfoceno ${state.shot!!.takenAt.dateTime()}. Zkontrolujte, že číslo souhlasí s fotkou."
+                state.kind == MeterKind.HOURS && HourMeter.minutes -> "Opište přesně z displeje, za tečkou jsou minuty." + (last?.let { " Naposledy ${it.fmt(2, 2)}." } ?: "")
                 last != null -> "Poslední známý stav: ${last.fmt(3, 0)} ${state.kind.unit}"
                 else -> null
             },

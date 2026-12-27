@@ -286,6 +286,11 @@ private fun CalibrationSection(data: AppData, save: (SharedSettings) -> Unit) {
             "Každé další kalibrační plnění výsledek zpřesní. Dlouhé plnění je přesnější než krátké.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        SwitchRow("Motohodiny ukazují minuty za tečkou", s.meterMinutes) { save(s.copy(meterMinutes = it)) }
+        Text(
+            if (s.meterMinutes) "16526,30 znamená 16526 hodin a 30 minut." else "16526,30 znamená 16526,3 hodiny (setiny hodiny).",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         NumberField("Výkon podle katalogu", nominal, { nominal = it }, unit = "m³/h", hint = "Používá se jen do první kalibrace. MCH-10 má 10, MCH-14 asi 14 až 16.")
         NumberField("Hmotnost 1 m³ plynu", density, { density = it }, unit = "kg", hint = "0,714 odpovídá přepočtu 1 kg = 1,4 m³.")
         Button(

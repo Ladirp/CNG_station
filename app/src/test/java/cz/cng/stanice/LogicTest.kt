@@ -230,6 +230,26 @@ class LogicTest {
         assertEquals(48.9, st[0].price!!, 0.0)
     }
 
+    @Test fun hourMeterShowsMinutes() {
+        // Alda's two refuellings, hour meter in hours:minutes.
+        val sep = Session("a", "alda", "caddy", at(1, 9, 12), at(1, 11, 41), hoursStart = 16524.01, hoursEnd = 16526.30, gasStart = 7030.35, gasEnd = 7053.90, calibration = true)
+        val oct = Session("b", "alda", "caddy", at(2, 12, 38), at(2, 15, 37), hoursStart = 16528.37, hoursEnd = 16531.36, gasStart = 7072.96, gasEnd = 7099.91, calibration = true)
+        assertEquals(149.0, sep.hours!! * 60, 1e-6)
+        assertEquals(179.0, oct.hours!! * 60, 1e-6)
+        assertEquals(9.483, sep.gas!! / sep.hours!!, 1e-3)
+        assertEquals(9.034, oct.gas!! / oct.hours!!, 1e-3)
+        assertEquals(50.5 / (328.0 / 60), calibration(listOf(sep, oct))!!.m3PerHour, 1e-6)
+        assertTrue(HourMeter.badMinutes(16526.75))
+        assertFalse(HourMeter.badMinutes(16526.59))
+        try {
+            HourMeter.minutes = false
+            assertEquals(2.29, sep.hours!!, 1e-6)
+            assertFalse(HourMeter.badMinutes(16526.75))
+        } finally {
+            HourMeter.minutes = true
+        }
+    }
+
     @Test fun releaseIsParsed() {
         val r = parseRelease("""{"body":"CNG stanice v1.7\n\nOprava\n\nversionCode: 107\nversionName: 1.7\n","assets":[{"name":"CNG_stanice.apk","browser_download_url":"https://x/a.apk"}]}""")!!
         assertEquals(Release(107, "1.7", "Oprava", "https://x/a.apk"), r)

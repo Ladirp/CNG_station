@@ -30,6 +30,8 @@ data class SharedSettings(
     val kgPerM3: Double = 0.714,
     /** Catalogue output of the compressor, used only until the first calibration. */
     val nominalM3PerHour: Double = 10.0,
+    /** The hour meter shows minutes after the point (16526.30 = 16526 h 30 min). */
+    val meterMinutes: Boolean = true,
     /** Electric power drawn by the running station. */
     val motorKw: Double = 4.0,
     /** High tariff. */
@@ -66,6 +68,29 @@ data class SharedSettings(
         }
 }
 
+/**
+ * The compressor's hour meter shows hours and minutes: 16526.30 is 16526 h 30 min, not 16526.3 h.
+ * Readings are stored exactly as the display shows them and converted only when calculating,
+ * so nothing is converted twice, also when another phone still runs an older version.
+ */
+object HourMeter {
+    /** Shared setting, kept here because sessions need it in their computed values. */
+    @Volatile var minutes: Boolean = true
+
+    fun toHours(reading: Double): Double {
+        if (!minutes) return reading
+        val whole = kotlin.math.floor(reading)
+        return whole + Math.round((reading - whole) * 100) / 60.0
+    }
+
+    /** True when the part after the point cannot be minutes (60 to 99). */
+    fun badMinutes(reading: Double): Boolean {
+        if (!minutes) return false
+        val whole = kotlin.math.floor(reading)
+        return Math.round((reading - whole) * 100) >= 60
+    }
+}
+
 /** One refuelling. It is still running while [endedAt] is null. */
 @Serializable
 data class Session(
@@ -99,7 +124,8 @@ data class Session(
     val updatedAt: Long = 0,
     val deleted: Boolean = false,
 ) {
-    val hours: Double? get() = diff(hoursStart, hoursEnd)
+    val hours: Double?
+        get() = if (hoursStart != null && hoursEnd != null) (HourMeter.toHours(hoursEnd) - HourMeter.toHours(hoursStart)).takeIf { it > 0 } else null
     val gas: Double? get() = diff(gasStart, gasEnd)
     /** Clock time between the first and the last reading. */
     val clockHours: Double? get() = endedAt?.let { (it - startedAt) / 3_600_000.0 }?.takeIf { it > 0 }

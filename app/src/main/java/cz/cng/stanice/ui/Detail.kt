@@ -81,7 +81,7 @@ fun DetailScreen(repo: Repo?, data: AppData, s: Session, onSave: (Session) -> Un
             Section("Měřiče", icon = Icons.Filled.Speed) {
                 ValueRow("Začátek", s.startedAt.dateTime())
                 s.endedAt?.let { ValueRow("Konec", it.dateTime()) }
-                ValueRow("Motohodiny", "${s.hoursStart?.fmt(2, 0) ?: "—"} → ${s.hoursEnd?.fmt(2, 0) ?: "—"} h")
+                ValueRow("Motohodiny (displej)", "${s.hoursStart?.fmt(2, 2) ?: "—"} → ${s.hoursEnd?.fmt(2, 2) ?: "—"}")
                 ValueRow("Plynoměr", "${s.gasStart?.fmt(3, 0) ?: "—"} → ${s.gasEnd?.fmt(3, 0) ?: "—"} m³")
                 ValueRow("Kalibrační plnění", if (s.calibration) "ano" else "ne")
         if (s.endedAt != null) ValueRow("Odečet hned po vypnutí", if (s.readAtStop) "ano" else "ne")
