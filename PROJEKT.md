@@ -5,7 +5,7 @@ Android aplikace pro záznam a vyhodnocení tankování CNG z domácí plnicí s
 **Stažení:** https://github.com/Ladirp/CNG_station/releases/latest
 
 ## Stav
-ver.0.9: zápis starších plnění, slučování nastavení po položkách, čeká na vyzkoušení v telefonu a první kalibraci.
+ver.0.10: nabídka správného auta, když se množství nevejde, čeká na vyzkoušení v telefonu a první kalibraci.
 
 ## Jak se počítá
 - Motohodiny: displej ukazuje hodiny a minuty (16526.30 = 16526 h 30 min, Alda to ověřil podle časů fotek). Ukládá se číslo přesně z displeje, na hodiny se převádí až při výpočtu (`HourMeter`), proto se nic nepřevede dvakrát. Přepínač v Nastavení → Kalibrace vrací setiny hodiny.
@@ -72,3 +72,4 @@ ML Kit v telefonu: živý obraz i fotka, čtyři úpravy kontrastu, kontrola pod
 - 2026-12-27: ver.0.8, motohodiny čtené jako hodiny:minuty, upozornění na koncovku 60 až 99. Ověřeno na Aldových plněních z 27. 9. (9,48 m³/h) a 4. 10. (9,03 m³/h).
 - 2026-12-27: výchozí výkon 9 m³/h (podle Aldových plnění, data verze 2 převedou dřívějších 10), zápis staršího plnění v Historii, během plnění odhad nejpozdějšího vypnutí a varování, když přesáhne nízký tarif.
 - 2026-12-27: ver.0.9, slučování nastavení po položkách, aby ceny vyplněné na jednom telefonu nepřepsal druhý.
+- 2026-12-27: ver.0.10, když se množství nevejde do nádrže, aplikace nabídne auto, do kterého se vejde, i s jeho řidičem (před uložením staršího plnění i u hotového záznamu). V „Opravit hodnoty“ jde změnit osobu a auto.

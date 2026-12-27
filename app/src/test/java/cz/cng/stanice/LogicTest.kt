@@ -6,6 +6,7 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import okio.Buffer
 import cz.cng.stanice.data.*
+import cz.cng.stanice.ui.betterCars
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.LocalDate
@@ -296,6 +297,16 @@ class LogicTest {
         val empty = base.copy(updatedAt = 500)
         val filled = base.copy(price = 2.0, updatedAt = 50)
         assertEquals(2.0, mergeSettings(empty, filled).price!!, 0.0)
+    }
+
+    @Test fun tooMuchForTheCarOffersAnother() {
+        val d = AppData()
+        val moved = d.betterCars("octavia", 19.2)
+        assertEquals(listOf("caddy"), moved.map { it.first.id })
+        assertEquals("alda", moved.single().second!!.id)
+        assertTrue(d.betterCars("octavia", 12.0).isEmpty())
+        assertTrue("nothing fits, nothing offered", d.betterCars("octavia", 40.0).isEmpty())
+        assertTrue("the guest car has no known tank", d.betterCars("host", 40.0).isEmpty())
     }
 
     @Test fun releaseIsParsed() {

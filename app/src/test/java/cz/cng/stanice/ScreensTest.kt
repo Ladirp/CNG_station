@@ -87,6 +87,9 @@ class ScreensTest {
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(16.dp)) { CalibrationChart(pts, calibration(pts)!!) }
     }
     @Test fun backfill() = shot("starsi_plneni", true) { BackfillScreen(data, "alda", {}, {}) }
+    @Test fun tooMuchForOctavia() = shot("nevejde_se", true) {
+        DetailScreen(null, data, Session("x", "janca", "octavia", day(2026, 10, 4), day(2026, 10, 4) + 10_740_000, hoursStart = 16528.37, hoursEnd = 16531.36, gasStart = 7072.96, gasEnd = 7099.91), {}, {})
+    }
     @Test fun guest() {
         shot("host") { DetailScreen(null, data, data.sessions.last(), {}, {}) }
         rule.onNodeWithText("K zaplacení").assertIsDisplayed()

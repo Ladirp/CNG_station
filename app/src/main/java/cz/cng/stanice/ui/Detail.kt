@@ -76,6 +76,7 @@ fun DetailScreen(repo: Repo?, data: AppData, s: Session, onSave: (Session) -> Un
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             if (r != null && data.isGuest(s)) GuestCard(data, s, r, onSave)
+            if (r != null) TankWarning(data, s.vehicleId, r.kg) { v, p -> onSave(s.copy(vehicleId = v.id, personId = p?.id ?: s.personId)) }
             if (r != null) ResultCard(data, s, r)
             if (r != null) CostDetail(data, r)
             Section("Měřiče", icon = Icons.Filled.Speed) {
@@ -93,7 +94,7 @@ fun DetailScreen(repo: Repo?, data: AppData, s: Session, onSave: (Session) -> Un
             if (repo != null) s.photos.toSortedMap().forEach { (slot, name) -> Photo(repo, slot, name) }
         }
     }
-    if (editing) EditDialog(s, { editing = false }) { onSave(it); editing = false }
+    if (editing) EditDialog(data, s, { editing = false }) { onSave(it); editing = false }
     if (deleting) {
         AlertDialog(
             onDismissRequest = { deleting = false },
@@ -148,10 +149,6 @@ private fun ResultCard(data: AppData, s: Session, r: Result) {
             ValueRow("Kompresor se vypnul asi v", stop.time())
         }
         ValueRow("Určení množství", r.method.label)
-        val tank = data.settings.vehicles.find { it.id == s.vehicleId }?.tankKg ?: 0.0
-        if (tank > 0 && r.kg > tank * 1.15) {
-            Notice("To je víc, než se vejde do nádrže (${tank.fmt(1, 0)} kg). Zkontrolujte stavy měřičů.", warning = true)
-        }
     }
 }
 
@@ -203,7 +200,9 @@ private fun Photo(repo: Repo, slot: String, name: String) {
 }
 
 @Composable
-private fun EditDialog(s: Session, onDismiss: () -> Unit, onSave: (Session) -> Unit) {
+private fun EditDialog(data: AppData, s: Session, onDismiss: () -> Unit, onSave: (Session) -> Unit) {
+    var person by remember { mutableStateOf(s.personId) }
+    var vehicle by remember { mutableStateOf(s.vehicleId) }
     var h1 by remember { mutableStateOf(s.hoursStart.edit()) }
     var h2 by remember { mutableStateOf(s.hoursEnd.edit()) }
     var g1 by remember { mutableStateOf(s.gasStart.edit()) }
@@ -225,6 +224,8 @@ private fun EditDialog(s: Session, onDismiss: () -> Unit, onSave: (Session) -> U
         title = { Text("Opravit hodnoty") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Choice(data.settings.people.map { it.id }, person, { data.person(it) }) { person = it }
+                Choice(data.settings.vehicles.map { it.id }, vehicle, { data.vehicle(it).substringBefore(' ') }) { vehicle = it }
                 OutlinedTextField(from, { from = it }, label = { Text("Začátek") }, singleLine = true, isError = start == null)
                 if (s.endedAt != null) {
                     OutlinedTextField(to, { to = it }, label = { Text("Konec") }, singleLine = true, isError = !timesOk,
@@ -246,7 +247,7 @@ private fun EditDialog(s: Session, onDismiss: () -> Unit, onSave: (Session) -> U
                 {
                     onSave(
                         s.copy(
-                            startedAt = start!!, endedAt = if (s.endedAt == null) null else end,
+                            personId = person, vehicleId = vehicle, startedAt = start!!, endedAt = if (s.endedAt == null) null else end,
                             hoursStart = h1.num(), hoursEnd = h2.num(), gasStart = g1.num(), gasEnd = g2.num(),
                             odometerKm = km.toIntOrNull(), note = note.trim(), calibration = cal, readAtStop = atStop, temperature = temp.temp(),
                         ),

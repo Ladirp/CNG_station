@@ -32,6 +32,7 @@ import cz.cng.stanice.data.AppData
 import cz.cng.stanice.data.HourMeter
 import cz.cng.stanice.data.Session
 import cz.cng.stanice.data.Weather
+import cz.cng.stanice.data.compute
 import cz.cng.stanice.duration
 import cz.cng.stanice.edit
 import cz.cng.stanice.fmt
@@ -110,6 +111,16 @@ fun BackfillScreen(data: AppData, defaultPerson: String?, onSave: (Session) -> U
                     "Ceny plynu a elektřiny se vezmou ze současného nastavení. Kdy se kompresor vypnul, se dopočítá z motohodin.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            if (problem == null) {
+                val preview = Session("náhled", person.id, vehicle.id, from!!, from + 1, hoursStart = hs, hoursEnd = he, gasStart = gs, gasEnd = ge, calibration = calibration)
+                data.compute(preview)?.let { r ->
+                    Text("Natankováno asi ${r.kg.fmt(1)} kg (${r.m3.fmt(1)} m³)", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TankWarning(data, vehicle.id, r.kg) { v, p ->
+                        vehicle = v
+                        p?.let { person = it }
+                    }
+                }
             }
             if (problem != null) Text(problem, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(
