@@ -112,6 +112,17 @@ fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: Stri
     var note by remember { mutableStateOf(session?.note ?: "") }
     var camera by remember { mutableStateOf<MeterState?>(null) }
     var saving by remember { mutableStateOf(false) }
+    // Before a new refuelling, fetch what the other phone saved, so the suggested start values are the latest.
+    var syncInfo by remember { mutableStateOf<String?>(if (ending) null else "Načítám nejnovější stav z GitHubu…") }
+    if (!ending) {
+        LaunchedEffect(Unit) {
+            syncInfo = repo.syncNow()?.let { "Nepodařilo se ověřit na GitHubu ($it)." } ?: "Stav ověřen na GitHubu."
+        }
+        LaunchedEffect(data.lastHours, data.lastGas) {
+            hours.suggest(data.lastHours.edit())
+            gas.suggest(data.lastGas.edit())
+        }
+    }
     val lastHours = if (ending) session!!.hoursStart ?: data.lastHours else data.lastHours
     val lastGas = if (ending) session!!.gasStart ?: data.lastGas else data.lastGas
 
@@ -178,11 +189,12 @@ fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: Stri
                     data.settings.vehicles.find { it.id == p.defaultVehicleId }?.let { vehicle = it }
                 }, { vehicle = it })
             }
+            syncInfo?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             MeterInput(hours, lastHours) { camera = hours }
             if (!ending && lastHours != null && hours.value != null && hours.value!! != lastHours) {
                 Notice(
                     if (hours.value!! < lastHours) "Číslo je nižší než poslední známý stav ${lastHours.fmt(2, 0)} h. Zkontrolujte ho."
-                    else "Od posledního záznamu přibylo ${(HourMeter.toHours(hours.value!!) - HourMeter.toHours(lastHours)).duration()}. Možná chybí zápis některého tankování.",
+                    else "Motohodiny nesedí s koncem posledního plnění (${lastHours.fmt(2, 2)}): kompresor běžel o ${(HourMeter.toHours(hours.value!!) - HourMeter.toHours(lastHours)).duration()} víc. Chybí zápis plnění, nebo plnil někdo jiný.",
                     warning = true,
                 )
             }

@@ -161,6 +161,22 @@ class Repo private constructor(private val context: Context) {
         return done
     }
 
+    /** Syncs right now and returns an error text, or null when the phone has the newest data. */
+    suspend fun syncNow(): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val token = token() ?: return@withContext "Záloha na GitHub není zapnutá"
+        try {
+            syncData(GitHub(_local.value.dataRepo, token), ::mergeRemote)
+            syncResult(null)
+            null
+        } catch (e: SyncException) {
+            syncResult(e.message)
+            e.message
+        } catch (e: java.io.IOException) {
+            SyncWorker.enqueue(context)
+            "Bez připojení, stav je jen z tohoto telefonu"
+        }
+    }
+
     @Synchronized
     fun saveSettings(settings: SharedSettings) {
         val d = _data.value

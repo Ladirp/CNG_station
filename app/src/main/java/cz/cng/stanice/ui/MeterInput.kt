@@ -38,10 +38,18 @@ import cz.cng.stanice.num
 
 /** One meter reading being entered: photo, recognised values and the confirmed number. */
 class MeterState(val kind: MeterKind, val slot: String, val title: String, initial: String = "", prefilled: Boolean = false) {
-    private val initialText = initial
-    private val wasPrefilled = prefilled
+    private var initialText by mutableStateOf(initial)
+    private var wasPrefilled by mutableStateOf(prefilled)
     var text by mutableStateOf(initial)
     val prefilled get() = wasPrefilled && shot == null && text == initialText
+
+    /** New data arrived from the other phone: replace the suggestion unless the user already changed it. */
+    fun suggest(value: String) {
+        if (value.isEmpty() || shot != null || (text.isNotEmpty() && text != initialText)) return
+        initialText = value
+        text = value
+        wasPrefilled = true
+    }
     var shot by mutableStateOf<Shot?>(null)
     var candidates by mutableStateOf<List<Double>>(emptyList())
     var reading by mutableStateOf(false)
