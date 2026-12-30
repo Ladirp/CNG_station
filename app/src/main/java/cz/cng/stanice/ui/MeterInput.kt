@@ -37,8 +37,11 @@ import cz.cng.stanice.fmt
 import cz.cng.stanice.num
 
 /** One meter reading being entered: photo, recognised values and the confirmed number. */
-class MeterState(val kind: MeterKind, val slot: String, val title: String, initial: String = "") {
+class MeterState(val kind: MeterKind, val slot: String, val title: String, initial: String = "", prefilled: Boolean = false) {
+    private val initialText = initial
+    private val wasPrefilled = prefilled
     var text by mutableStateOf(initial)
+    val prefilled get() = wasPrefilled && shot == null && text == initialText
     var shot by mutableStateOf<Shot?>(null)
     var candidates by mutableStateOf<List<Double>>(emptyList())
     var reading by mutableStateOf(false)
@@ -70,8 +73,8 @@ fun MeterInput(state: MeterState, last: Double?, onPhoto: () -> Unit) {
             "Stav", state.text, { state.text = it }, unit = state.kind.unit,
             hint = when {
                 state.failed -> "Číslice se nepodařilo přečíst, opište je prosím ručně."
+                state.prefilled -> "Předvyplněno z konce posledního plnění. Když souhlasí s displejem, nechte to tak, jinak opravte nebo vyfoťte."
                 state.shot != null && !state.reading -> "Vyfoceno ${state.shot!!.takenAt.dateTime()}. Zkontrolujte, že číslo souhlasí s fotkou."
-                state.kind == MeterKind.HOURS && HourMeter.minutes -> "Opište přesně z displeje, za tečkou jsou minuty." + (last?.let { " Naposledy ${it.fmt(2, 2)}." } ?: "")
                 last != null -> "Poslední známý stav: ${last.fmt(3, 0)} ${state.kind.unit}"
                 else -> null
             },

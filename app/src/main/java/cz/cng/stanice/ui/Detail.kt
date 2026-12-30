@@ -211,14 +211,13 @@ private fun EditDialog(data: AppData, s: Session, onDismiss: () -> Unit, onSave:
     var note by remember { mutableStateOf(s.note) }
     var from by remember { mutableStateOf(s.startedAt.editTime()) }
     var to by remember { mutableStateOf(s.endedAt?.editTime() ?: "") }
-    var temp by remember { mutableStateOf(s.temperature.edit()) }
     var cal by remember { mutableStateOf(s.calibration) }
     var atStop by remember { mutableStateOf(s.readAtStop) }
     // Unchanged text keeps the exact time including seconds.
     val start = if (from == s.startedAt.editTime()) s.startedAt else from.parseTime()
     val end = if (to == s.endedAt?.editTime()) s.endedAt else to.parseTime()
     val timesOk = start != null && (s.endedAt == null || (end != null && end >= start))
-    val valid = timesOk && (temp.isBlank() || temp.temp() != null) && listOf(h1, h2, g1, g2).all { it.isBlank() || it.num() != null }
+    val valid = timesOk && listOf(h1, h2, g1, g2).all { it.isBlank() || it.num() != null }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Opravit hodnoty") },
@@ -236,7 +235,6 @@ private fun EditDialog(data: AppData, s: Session, onDismiss: () -> Unit, onSave:
                 NumberField("Plynoměr na začátku", g1, { g1 = it }, unit = "m³")
                 NumberField("Plynoměr na konci", g2, { g2 = it }, unit = "m³")
                 NumberField("Tachometr", km, { km = it.filter(Char::isDigit).take(7) }, unit = "km", integer = true)
-                OutlinedTextField(temp, { temp = it }, label = { Text("Venkovní teplota °C") }, singleLine = true, isError = temp.isNotBlank() && temp.temp() == null)
                 OutlinedTextField(note, { note = it }, label = { Text("Poznámka") })
                 SwitchRow("Kalibrační plnění (jen kompresor na plynoměru)", cal) { cal = it }
                 if (s.endedAt != null) SwitchRow("Odečet hned po vypnutí", atStop) { atStop = it }
@@ -249,7 +247,7 @@ private fun EditDialog(data: AppData, s: Session, onDismiss: () -> Unit, onSave:
                         s.copy(
                             personId = person, vehicleId = vehicle, startedAt = start!!, endedAt = if (s.endedAt == null) null else end,
                             hoursStart = h1.num(), hoursEnd = h2.num(), gasStart = g1.num(), gasEnd = g2.num(),
-                            odometerKm = km.toIntOrNull(), note = note.trim(), calibration = cal, readAtStop = atStop, temperature = temp.temp(),
+                            odometerKm = km.toIntOrNull(), note = note.trim(), calibration = cal, readAtStop = atStop,
                         ),
                     )
                 },

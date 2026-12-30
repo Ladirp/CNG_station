@@ -138,6 +138,7 @@ private fun App(repo: Repo, invited: String, onInviteUsed: () -> Unit, fill: Boo
         // Offline or GitHub unavailable: the app simply works on.
         release = runCatching { Updater.check() }.getOrNull()
         repo.refreshPumpPrice()
+        runCatching { repo.fillTemperatures() }
     }
 
     val dark = when (local.theme) {

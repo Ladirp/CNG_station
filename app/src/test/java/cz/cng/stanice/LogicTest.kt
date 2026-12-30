@@ -231,8 +231,23 @@ class LogicTest {
         assertEquals(48.9, st[0].price!!, 0.0)
     }
 
-    @Test fun hourMeterShowsMinutes() {
-        // Alda's two refuellings, hour meter in hours:minutes.
+    @Test fun hourMeterCountsHundredths() {
+        assertFalse(HourMeter.minutes)
+        val s = Session("a", "alda", "caddy", at(1, 9, 12), at(1, 12, 0), hoursStart = 16574.24, hoursEnd = 16576.87, gasStart = 0.0, gasEnd = 25.0)
+        assertEquals(2.63, s.hours!!, 1e-9)
+        assertFalse(HourMeter.badMinutes(16576.87))
+        val (from, to) = s.runSpan(1.0)
+        assertEquals(at(1, 9, 12), from)
+        assertEquals((at(1, 9, 12) + 2.63 * 3_600_000), to.toDouble(), 2.0)
+        // A reading made long after the stop does not stretch the span.
+        assertEquals(to, s.copy(endedAt = at(1, 20, 0)).runSpan(1.0).second)
+        // Written in afterwards with the gas meter only: the run is estimated from the gas.
+        val back = Session("b", "janca", "octavia", at(2, 12, 18), at(2, 12, 19), gasStart = 6906.752, gasEnd = 6927.73)
+        assertEquals(at(2, 12, 18) + 20.978 / 9.0 * 3_600_000, back.runSpan(1.0, 9.0).second.toDouble(), 2.0)
+    }
+
+    @Test fun hourMeterShowsMinutes() = withMinutes {
+        // Alda's two refuellings read as hours:minutes, the setting is still available.
         val sep = Session("a", "alda", "caddy", at(1, 9, 12), at(1, 11, 41), hoursStart = 16524.01, hoursEnd = 16526.30, gasStart = 7030.35, gasEnd = 7053.90, calibration = true)
         val oct = Session("b", "alda", "caddy", at(2, 12, 38), at(2, 15, 37), hoursStart = 16528.37, hoursEnd = 16531.36, gasStart = 7072.96, gasEnd = 7099.91, calibration = true)
         assertEquals(149.0, sep.hours!! * 60, 1e-6)
@@ -242,13 +257,33 @@ class LogicTest {
         assertEquals(50.5 / (328.0 / 60), calibration(listOf(sep, oct))!!.m3PerHour, 1e-6)
         assertTrue(HourMeter.badMinutes(16526.75))
         assertFalse(HourMeter.badMinutes(16526.59))
+        HourMeter.minutes = false
+        assertEquals(2.29, sep.hours!!, 1e-6)
+        assertFalse(HourMeter.badMinutes(16526.75))
+    }
+
+    private fun withMinutes(block: () -> Unit) {
+        HourMeter.minutes = true
         try {
-            HourMeter.minutes = false
-            assertEquals(2.29, sep.hours!!, 1e-6)
-            assertFalse(HourMeter.badMinutes(16526.75))
+            block()
         } finally {
-            HourMeter.minutes = true
+            HourMeter.minutes = false
         }
+    }
+
+    @Test fun hourMeterFormatIsCorrectedOnce() {
+        val old = AppData(version = 2, settings = SharedSettings(meterMinutes = true, updatedAt = 7))
+        val m = old.migrate()
+        assertFalse(m.settings.meterMinutes)
+        assertEquals("the correction is no new change of the phone", 7L, m.settings.updatedAt)
+        assertEquals(m, m.migrate())
+        // An old phone that still says minutes and was saved later loses against the correction.
+        val oldPhone = SharedSettings(meterMinutes = true, updatedAt = 99)
+        assertFalse(mergeSettings(oldPhone, m.settings).meterMinutes)
+        // A deliberate later switch back to minutes is kept.
+        val chosen = m.settings.copy(meterMinutes = true).changedSince(m.settings, METER_FIX_TIME + 1)
+        assertTrue(mergeSettings(chosen, m.settings).meterMinutes)
+        assertTrue(chosen.let { AppData(version = 2, settings = it) }.migrate().settings.meterMinutes)
     }
 
     @Test fun oldDataGetsTheMeasuredDefault() {
@@ -271,7 +306,7 @@ class LogicTest {
         assertEquals(3.2, d.settings.electricityPriceLow!!, 0.0)
         assertEquals(185000.0, d.settings.purchasePrice!!, 0.0)
         assertEquals(5L, d.settings.updatedAt)
-        assertTrue(d.settings.meterMinutes)
+        assertFalse(d.settings.meterMinutes)
         assertEquals(9.0, d.settings.nominalM3PerHour, 0.0)
         assertEquals("stored readings are not converted", 16526.30, d.sessions.single().hoursEnd!!, 0.0)
         assertEquals(24.8, d.sessions.single().pricePerM3!!, 0.0)

@@ -137,6 +137,30 @@ class Repo private constructor(private val context: Context) {
         }
     }
 
+    /**
+     * Fetches the outdoor temperature for refuellings that have none, or whose times were corrected since.
+     * A few per run, the rest next time. Returns how many were filled in.
+     */
+    suspend fun fillTemperatures(limit: Int = 12): Int {
+        val d = _data.value
+        val place = d.settings.place ?: return 0
+        val cal = d.calibration()
+        val factor = cal?.clockFactor ?: 1.0
+        val rate = cal?.m3PerHour ?: d.settings.nominalM3PerHour
+        var done = 0
+        for (s in d.finished) {
+            if (done >= limit) break
+            val (from, to) = s.runSpan(factor, rate)
+            val span = "$from-$to"
+            if (s.temperature != null && s.temperatureSpan == span) continue
+            val t = Weather.temperature(place, from, to) ?: continue
+            val now = _data.value.sessions.find { it.id == s.id } ?: continue
+            save(now.copy(temperature = t, temperatureSpan = span))
+            done++
+        }
+        return done
+    }
+
     @Synchronized
     fun saveSettings(settings: SharedSettings) {
         val d = _data.value

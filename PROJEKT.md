@@ -5,10 +5,12 @@ Android aplikace pro záznam a vyhodnocení tankování CNG z domácí plnicí s
 **Stažení:** https://github.com/Ladirp/CNG_station/releases/latest
 
 ## Stav
-ver.0.10: nabídka správného auta, když se množství nevejde, čeká na vyzkoušení v telefonu a první kalibraci.
+ver.0.11: motohodiny v setinách hodiny, automatická teplota, předvyplněný začátek, čeká na vyzkoušení v telefonu a první kalibraci.
 
 ## Jak se počítá
-- Motohodiny: displej ukazuje hodiny a minuty (16526.30 = 16526 h 30 min, Alda to ověřil podle časů fotek). Ukládá se číslo přesně z displeje, na hodiny se převádí až při výpočtu (`HourMeter`), proto se nic nepřevede dvakrát. Přepínač v Nastavení → Kalibrace vrací setiny hodiny.
+- Motohodiny: displej ukazuje setiny hodiny (30. 12. 2026 Alda viděl .87). Verze 0.8 až 0.10 je mylně četly jako hodiny:minuty. Ukládá se číslo přesně z displeje, převádí se až při výpočtu (`HourMeter`), proto stačilo přepnout výklad a uložené záznamy zůstaly beze změny. Oprava se v datech udělá jednou (verze dat 3, `METER_FIX_TIME`), pozdější ruční volba v Nastavení → Kalibrace ji přebije.
+- Teplota se nezadává ručně: při ukončení plnění a při startu aplikace se doplní z Open-Meteo pro obec z nastavení, za dobu od startu po vypnutí podle motohodin (`Session.runSpan`). Při změně časů se stáhne znovu.
+- Počáteční stavy měřičů se předvyplní z konce posledního plnění.
 - m³ = plynoměr (kalibrační plnění), jinak motohodiny × výkon z kalibrace; do první kalibrace odhad z katalogu.
 - Výkon z kalibrace = součet m³ / součet motohodin všech kalibračních plnění.
 - kg = m³ × 0,714 (lze změnit v nastavení).
@@ -73,3 +75,4 @@ ML Kit v telefonu: živý obraz i fotka, čtyři úpravy kontrastu, kontrola pod
 - 2026-12-27: výchozí výkon 9 m³/h (podle Aldových plnění, data verze 2 převedou dřívějších 10), zápis staršího plnění v Historii, během plnění odhad nejpozdějšího vypnutí a varování, když přesáhne nízký tarif.
 - 2026-12-27: ver.0.9, slučování nastavení po položkách, aby ceny vyplněné na jednom telefonu nepřepsal druhý.
 - 2026-12-27: ver.0.10, když se množství nevejde do nádrže, aplikace nabídne auto, do kterého se vejde, i s jeho řidičem (před uložením staršího plnění i u hotového záznamu). V „Opravit hodnoty“ jde změnit osobu a auto.
+- 2026-12-30: ver.0.11, motohodiny zpět na setiny hodiny, teplota jen automaticky (i zpětně pro starší plnění), počáteční stav předvyplněný z posledního plnění.

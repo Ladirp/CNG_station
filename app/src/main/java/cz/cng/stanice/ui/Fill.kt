@@ -53,6 +53,7 @@ import cz.cng.stanice.data.Vehicle
 import cz.cng.stanice.data.Weather
 import cz.cng.stanice.data.HourMeter
 import cz.cng.stanice.duration
+import cz.cng.stanice.celsius
 import cz.cng.stanice.data.pumpPrice
 import cz.cng.stanice.temp
 import androidx.compose.foundation.text.KeyboardOptions
@@ -91,8 +92,9 @@ fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: Stri
     val ending = session != null
     val end = if (ending) "End" else "Start"
     val word = if (ending) "na konci" else "na začátku"
-    val hours = remember { MeterState(MeterKind.HOURS, "hours$end", "Motohodiny $word") }
-    val gas = remember { MeterState(MeterKind.GAS, "gas$end", "Plynoměr $word (nepovinné)") }
+    // At the start the meters still show what they showed at the end of the last refuelling.
+    val hours = remember { MeterState(MeterKind.HOURS, "hours$end", "Motohodiny $word", if (ending) "" else data.lastHours.edit(), prefilled = !ending && data.lastHours != null) }
+    val gas = remember { MeterState(MeterKind.GAS, "gas$end", "Plynoměr $word (nepovinné)", if (ending) "" else data.lastGas.edit(), prefilled = !ending && data.lastGas != null) }
     var person by remember {
         mutableStateOf(data.settings.people.find { it.id == (session?.personId ?: defaultPerson) } ?: data.settings.people.first())
     }
@@ -102,17 +104,10 @@ fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: Stri
     var calibration by remember { mutableStateOf(session?.calibration ?: false) }
     var atStop by remember { mutableStateOf(false) }
     var odometer by remember { mutableStateOf("") }
-    var temperature by remember { mutableStateOf(session?.temperature.edit()) }
-    var temperatureNote by remember { mutableStateOf<String?>(null) }
     val place = data.settings.place
-    if (ending && place != null) {
-        LaunchedEffect(Unit) {
-            if (temperature.isNotBlank()) return@LaunchedEffect
-            temperatureNote = "Zjišťuji teplotu…"
-            val t = Weather.temperature(place, session!!.startedAt, System.currentTimeMillis())
-            if (temperature.isBlank() && t != null) temperature = t.edit()
-            temperatureNote = if (t != null) "Podle Open-Meteo pro ${place.name}, můžete opravit." else "Teplotu se nepodařilo zjistit, zadejte ji ručně."
-        }
+    // Fetched while the form is open, so saving does not wait for it. Missing ones are filled in later.
+    val temperature by androidx.compose.runtime.produceState<Double?>(session?.temperature, ending, place) {
+        if (ending && place != null && value == null) value = Weather.temperature(place, session!!.startedAt, System.currentTimeMillis())
     }
     var note by remember { mutableStateOf(session?.note ?: "") }
     var camera by remember { mutableStateOf<MeterState?>(null) }
@@ -208,11 +203,13 @@ fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: Stri
             }
             if (ending) {
                 Section("Doplňky (nepovinné)") {
-                    OutlinedTextField(
-                        temperature, { v -> if (v.all { it.isDigit() || it in ",.-" }) temperature = v }, Modifier.fillMaxWidth(),
-                        label = { Text("Venkovní teplota") }, suffix = { Text("°C") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        supportingText = { Text(temperatureNote ?: if (place == null) "Zadejte obec v nastavení a teplota se doplní sama." else "") },
+                    Text(
+                        when {
+                            place == null -> "Venkovní teplota se doplní sama, až v nastavení zadáte obec."
+                            temperature != null -> "Venkovní teplota ${temperature!!.celsius()} (${place.name})"
+                            else -> "Venkovní teplota se doplní sama podle obce ${place.name}."
+                        },
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     NumberField("Tachometr auta", odometer, { odometer = it.filter(Char::isDigit).take(7) }, unit = "km", integer = true,
                         hint = "Z tachometru se počítá spotřeba na 100 km.")
@@ -252,7 +249,7 @@ fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: Stri
                             } else {
                                 session.copy(
                                     endedAt = stop, readAtStop = atStop, hoursEnd = hours.value, gasEnd = gas.value, calibration = calibration,
-                                    odometerKm = odometer.toIntOrNull(), temperature = temperature.temp(), note = note.trim(), photos = session.photos + photos,
+                                    odometerKm = odometer.toIntOrNull(), temperature = temperature, temperatureSpan = null, note = note.trim(), photos = session.photos + photos,
                                     pricePerM3 = data.settings.pricePerM3, electricityPrice = data.settings.electricityPrice,
                                     electricityPriceLow = data.settings.electricityPriceLow, lowHours = data.settings.lowHours,
                                     pumpPrice = data.pumpPrice,

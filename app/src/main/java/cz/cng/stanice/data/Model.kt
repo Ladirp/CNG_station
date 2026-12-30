@@ -36,7 +36,7 @@ data class SharedSettings(
     /** Catalogue output of the compressor, used only until the first calibration. */
     val nominalM3PerHour: Double = 9.0,
     /** The hour meter shows minutes after the point (16526.30 = 16526 h 30 min). */
-    val meterMinutes: Boolean = true,
+    val meterMinutes: Boolean = false,
     /** Electric power drawn by the running station. */
     val motorKw: Double = 4.0,
     /** High tariff. */
@@ -74,13 +74,14 @@ data class SharedSettings(
 }
 
 /**
- * The compressor's hour meter shows hours and minutes: 16526.30 is 16526 h 30 min, not 16526.3 h.
+ * The compressor's hour meter counts hundredths of an hour (16526.87 = 16526.87 h). A setting can switch to
+ * hours and minutes, which ver.0.8 to 0.10 wrongly assumed.
  * Readings are stored exactly as the display shows them and converted only when calculating,
  * so nothing is converted twice, also when another phone still runs an older version.
  */
 object HourMeter {
     /** Shared setting, kept here because sessions need it in their computed values. */
-    @Volatile var minutes: Boolean = true
+    @Volatile var minutes: Boolean = false
 
     fun toHours(reading: Double): Double {
         if (!minutes) return reading
@@ -121,6 +122,8 @@ data class Session(
     val odometerKm: Int? = null,
     /** Outdoor temperature while filling, °C. */
     val temperature: Double? = null,
+    /** The time span the temperature belongs to, so it is fetched again when the times are corrected. */
+    val temperatureSpan: String? = null,
     /** What a guest paid. Fixed, so a later calibration does not change a settled amount. */
     val paidAmount: Double? = null,
     val note: String = "",
@@ -134,6 +137,19 @@ data class Session(
     val gas: Double? get() = diff(gasStart, gasEnd)
     /** Clock time between the first and the last reading. */
     val clockHours: Double? get() = endedAt?.let { (it - startedAt) / 3_600_000.0 }?.takeIf { it > 0 }
+    /** Start to the compressor's own stop: it runs from the start as long as the hour meter says. */
+    fun runSpan(clockFactor: Double, m3PerHour: Double? = null): Pair<Long, Long> {
+        // Without the hour meter the run time is estimated from the gas meter.
+        val h = hours ?: gas?.let { g -> m3PerHour?.takeIf { it > 0 }?.let { g / it } }
+        val run = h?.let { (it * clockFactor * 3_600_000).toLong() }
+        val end = when {
+            run != null && hours != null && endedAt != null && endedAt > startedAt -> minOf(startedAt + run, endedAt)
+            run != null -> startedAt + run
+            else -> endedAt ?: startedAt
+        }
+        return startedAt to maxOf(end, startedAt + 60_000)
+    }
+
     val running: Boolean get() = endedAt == null && !deleted
 
     private fun diff(a: Double?, b: Double?) = if (a != null && b != null && b > a) b - a else null
@@ -141,7 +157,7 @@ data class Session(
 
 @Serializable
 data class AppData(
-    val version: Int = 2,
+    val version: Int = 3,
     val settings: SharedSettings = SharedSettings(),
     val sessions: List<Session> = emptyList(),
     val service: List<ServiceRecord> = emptyList(),
@@ -160,10 +176,24 @@ data class AppData(
 }
 
 /** Older data: the catalogue 10 m³/h was replaced by about 9 m³/h measured on the station. */
-fun AppData.migrate(): AppData = if (version >= 2) this else copy(
-    version = 2,
-    settings = if (settings.nominalM3PerHour == 10.0) settings.copy(nominalM3PerHour = 9.0) else settings,
-)
+fun AppData.migrate(): AppData {
+    var d = this
+    if (d.version < 2) d = d.copy(version = 2, settings = if (d.settings.nominalM3PerHour == 10.0) d.settings.copy(nominalM3PerHour = 9.0) else d.settings)
+    // The display showed .87, so the hour meter counts hundredths of an hour, not minutes as ver.0.8 to 0.10 assumed.
+    // The same fixed time on every phone, so this correction beats the old value but not a later deliberate choice.
+    if (d.version < 3) {
+        val s = d.settings
+        d = d.copy(
+            version = 3,
+            settings = if ((s.changed["meterMinutes"] ?: 0) >= METER_FIX_TIME) s
+            else s.copy(meterMinutes = false, changed = s.changed + ("meterMinutes" to METER_FIX_TIME)),
+        )
+    }
+    return d
+}
+
+/** 30. 12. 2026, when the hour meter format was corrected. */
+const val METER_FIX_TIME = 1798588800000L
 
 fun merge(a: AppData, b: AppData): AppData {
     val sessions = (a.sessions + b.sessions)

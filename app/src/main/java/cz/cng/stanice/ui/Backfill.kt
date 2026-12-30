@@ -53,7 +53,6 @@ fun BackfillScreen(data: AppData, defaultPerson: String?, onSave: (Session) -> U
     var h2 by remember { mutableStateOf("") }
     var g1 by remember { mutableStateOf("") }
     var g2 by remember { mutableStateOf("") }
-    var temperature by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var calibration by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -72,7 +71,6 @@ fun BackfillScreen(data: AppData, defaultPerson: String?, onSave: (Session) -> U
         run != null && run <= 0 -> "Motohodiny na konci musí být vyšší než na začátku."
         gs != null && ge != null && ge <= gs -> "Plynoměr na konci musí ukazovat víc než na začátku."
         calibration && (run == null || gs == null || ge == null) -> "Kalibrace potřebuje motohodiny i plynoměr."
-        temperature.isNotBlank() && temperature.temp() == null -> "Teplota není platná."
         else -> null
     }
     Scaffold(topBar = { BackBar("Zapsat starší plnění", onBack) }) { pad ->
@@ -89,7 +87,7 @@ fun BackfillScreen(data: AppData, defaultPerson: String?, onSave: (Session) -> U
                 )
             }
             Section("Měřiče", icon = Icons.Filled.Speed) {
-                NumberField("Motohodiny na začátku", h1, { h1 = it }, hint = "Přesně z displeje, za tečkou minuty.")
+                NumberField("Motohodiny na začátku", h1, { h1 = it }, hint = "Přesně z displeje.")
                 NumberField("Motohodiny na konci", h2, { h2 = it })
                 run?.takeIf { it > 0 }?.let { Text("Chod ${it.duration()}", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 NumberField("Plynoměr na začátku", g1, { g1 = it }, unit = "m³")
@@ -100,15 +98,9 @@ fun BackfillScreen(data: AppData, defaultPerson: String?, onSave: (Session) -> U
                 SwitchRow("Kalibrační plnění (na plynoměru byl jen kompresor)", calibration) { calibration = it }
             }
             Section("Doplňky", icon = Icons.Filled.History) {
-                OutlinedTextField(
-                    temperature, { v -> if (v.all { it.isDigit() || it in ",.-" }) temperature = v }, Modifier.fillMaxWidth(),
-                    label = { Text("Venkovní teplota") }, suffix = { Text("°C") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    supportingText = { Text(if (data.settings.place != null) "Nechte prázdné a doplní se z archivu počasí." else "Nepovinné.") },
-                )
                 OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Poznámka") })
                 Text(
-                    "Ceny plynu a elektřiny se vezmou ze současného nastavení. Kdy se kompresor vypnul, se dopočítá z motohodin.",
+                    (if (data.settings.place != null) "Venkovní teplota se doplní z archivu počasí. " else "") + "Ceny plynu a elektřiny se vezmou ze současného nastavení. Kdy se kompresor vypnul, se dopočítá z motohodin.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -129,7 +121,7 @@ fun BackfillScreen(data: AppData, defaultPerson: String?, onSave: (Session) -> U
                     scope.launch {
                         val end = from!! + ((run ?: 0.0) * 3_600_000).toLong().coerceAtLeast(60_000)
                         val place = data.settings.place
-                        val t = temperature.temp() ?: place?.let { Weather.temperature(it, from, end) }
+                        val t = place?.let { Weather.temperature(it, from, end) }
                         onSave(
                             Session(
                                 UUID.randomUUID().toString(), person.id, vehicle.id, from, end,

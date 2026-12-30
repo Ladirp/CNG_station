@@ -288,7 +288,7 @@ private fun CalibrationSection(data: AppData, save: (SharedSettings) -> Unit) {
         )
         SwitchRow("Motohodiny ukazují minuty za tečkou", s.meterMinutes) { save(s.copy(meterMinutes = it)) }
         Text(
-            if (s.meterMinutes) "16526,30 znamená 16526 hodin a 30 minut." else "16526,30 znamená 16526,3 hodiny (setiny hodiny).",
+            if (s.meterMinutes) "16526,30 znamená 16526 hodin a 30 minut." else "16526,87 znamená 16526,87 hodiny, za tečkou jsou setiny hodiny. Tak to ukazuje váš kompresor.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         NumberField("Výkon podle katalogu", nominal, { nominal = it }, unit = "m³/h", hint = "Používá se jen do první kalibrace. Katalog MCH-10 uvádí 10, vaše stanice podle starších záznamů dává asi 9.")
