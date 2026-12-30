@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ShowChart
+import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,7 +31,7 @@ private fun String.czDate() = split('-').let { "${it[2].toInt()}. ${it[1].toInt(
 fun PumpHistorySection(data: AppData) {
     val list = data.pumpHistory
     if (list.isEmpty()) return
-    Section("Cena CNG u pumpy ${data.settings.pumpName}", icon = Icons.Filled.ShowChart) {
+    Section("Cena CNG u pumpy ${data.settings.pumpName}", icon = Icons.AutoMirrored.Filled.ShowChart) {
         val last = list.last()
         Text("${last.price.fmt(2)} Kč/kg", style = MaterialTheme.typography.displaySmall)
         Text("k ${last.date.czDate()} · ${last.source}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

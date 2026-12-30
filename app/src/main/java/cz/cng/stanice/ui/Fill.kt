@@ -1,6 +1,5 @@
 package cz.cng.stanice.ui
 
-import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,14 +50,10 @@ import cz.cng.stanice.data.Repo
 import cz.cng.stanice.data.Session
 import cz.cng.stanice.data.Vehicle
 import cz.cng.stanice.data.Weather
-import cz.cng.stanice.data.HourMeter
 import cz.cng.stanice.duration
 import cz.cng.stanice.celsius
 import cz.cng.stanice.data.pumpPrice
-import cz.cng.stanice.temp
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.text.input.KeyboardType
 import cz.cng.stanice.edit
 import cz.cng.stanice.fmt
 import kotlinx.coroutines.Dispatchers
@@ -167,8 +162,6 @@ fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: Stri
         hours.text.isNotBlank() && hours.value == null -> "Motohodiny nejsou platné číslo."
         gas.text.isNotBlank() && gas.value == null -> "Stav plynoměru není platné číslo."
         hours.value == null && gas.value == null -> "Zadejte motohodiny nebo stav plynoměru."
-        hours.value != null && HourMeter.badMinutes(hours.value!!) ->
-            "Za tečkou musí být minuty 00 až 59. Pokud displej ukazuje setiny hodiny, přepněte to v Nastavení → Kalibrace."
         ending && hours.value != null && session!!.hoursStart != null && hours.value!! <= session.hoursStart ->
             "Motohodiny musí být vyšší než na začátku (${session.hoursStart.fmt(2, 0)})."
         ending && gas.value != null && session!!.gasStart != null && gas.value!! <= session.gasStart ->
@@ -194,7 +187,7 @@ fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: Stri
             if (!ending && lastHours != null && hours.value != null && hours.value!! != lastHours) {
                 Notice(
                     if (hours.value!! < lastHours) "Číslo je nižší než poslední známý stav ${lastHours.fmt(2, 0)} h. Zkontrolujte ho."
-                    else "Motohodiny nesedí s koncem posledního plnění (${lastHours.fmt(2, 2)}): kompresor běžel o ${(HourMeter.toHours(hours.value!!) - HourMeter.toHours(lastHours)).duration()} víc. Chybí zápis plnění, nebo plnil někdo jiný.",
+                    else "Motohodiny nesedí s koncem posledního plnění (${lastHours.fmt(2, 2)}): kompresor běžel o ${(hours.value!! - lastHours).duration()} víc. Chybí zápis plnění, nebo plnil někdo jiný.",
                     warning = true,
                 )
             }

@@ -1,5 +1,6 @@
 package cz.cng.stanice.data
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -35,8 +36,6 @@ data class SharedSettings(
     val kgPerM3: Double = 0.714,
     /** Catalogue output of the compressor, used only until the first calibration. */
     val nominalM3PerHour: Double = 9.0,
-    /** The hour meter shows minutes after the point (16526.30 = 16526 h 30 min). */
-    val meterMinutes: Boolean = false,
     /** Electric power drawn by the running station. */
     val motorKw: Double = 4.0,
     /** High tariff. */
@@ -56,7 +55,8 @@ data class SharedSettings(
     val pumpName: String = "MOL Mohelnice",
     val pumpPrice: Double? = 48.90,
     val averagePrice: Double? = 49.74,
-    val pumpPriceDate: String = "20. 12. 2026",
+    /** Date of [averagePrice]; the stored key keeps its first name. */
+    @SerialName("pumpPriceDate") val averagePriceDate: String = "20. 12. 2026",
     /** MapaPump station chosen for automatic prices. */
     val pumpStationId: Int? = null,
 ) {
@@ -71,30 +71,6 @@ data class SharedSettings(
             val perYear = (purchasePrice ?: 0.0) / lifetimeYears.coerceAtLeast(1.0) + (serviceYearly ?: 0.0)
             return perYear / kg
         }
-}
-
-/**
- * The compressor's hour meter counts hundredths of an hour (16526.87 = 16526.87 h). A setting can switch to
- * hours and minutes, which ver.0.8 to 0.10 wrongly assumed.
- * Readings are stored exactly as the display shows them and converted only when calculating,
- * so nothing is converted twice, also when another phone still runs an older version.
- */
-object HourMeter {
-    /** Shared setting, kept here because sessions need it in their computed values. */
-    @Volatile var minutes: Boolean = false
-
-    fun toHours(reading: Double): Double {
-        if (!minutes) return reading
-        val whole = kotlin.math.floor(reading)
-        return whole + Math.round((reading - whole) * 100) / 60.0
-    }
-
-    /** True when the part after the point cannot be minutes (60 to 99). */
-    fun badMinutes(reading: Double): Boolean {
-        if (!minutes) return false
-        val whole = kotlin.math.floor(reading)
-        return Math.round((reading - whole) * 100) >= 60
-    }
 }
 
 /** One refuelling. It is still running while [endedAt] is null. */
@@ -132,8 +108,8 @@ data class Session(
     val updatedAt: Long = 0,
     val deleted: Boolean = false,
 ) {
-    val hours: Double?
-        get() = if (hoursStart != null && hoursEnd != null) (HourMeter.toHours(hoursEnd) - HourMeter.toHours(hoursStart)).takeIf { it > 0 } else null
+    /** Run time; the hour meter counts hundredths of an hour (16526.87 h). */
+    val hours: Double? get() = diff(hoursStart, hoursEnd)
     val gas: Double? get() = diff(gasStart, gasEnd)
     /** Clock time between the first and the last reading. */
     val clockHours: Double? get() = endedAt?.let { (it - startedAt) / 3_600_000.0 }?.takeIf { it > 0 }
@@ -179,21 +155,11 @@ data class AppData(
 fun AppData.migrate(): AppData {
     var d = this
     if (d.version < 2) d = d.copy(version = 2, settings = if (d.settings.nominalM3PerHour == 10.0) d.settings.copy(nominalM3PerHour = 9.0) else d.settings)
-    // The display showed .87, so the hour meter counts hundredths of an hour, not minutes as ver.0.8 to 0.10 assumed.
-    // The same fixed time on every phone, so this correction beats the old value but not a later deliberate choice.
-    if (d.version < 3) {
-        val s = d.settings
-        d = d.copy(
-            version = 3,
-            settings = if ((s.changed["meterMinutes"] ?: 0) >= METER_FIX_TIME) s
-            else s.copy(meterMinutes = false, changed = s.changed + ("meterMinutes" to METER_FIX_TIME)),
-        )
-    }
+    // Version 3 only switched the hour meter from minutes (ver.0.8 to 0.10) back to hundredths, nothing to convert.
+    if (d.version < 3) d = d.copy(version = 3)
     return d
 }
 
-/** 30. 12. 2026, when the hour meter format was corrected. */
-const val METER_FIX_TIME = 1798588800000L
 
 fun merge(a: AppData, b: AppData): AppData {
     val sessions = (a.sessions + b.sessions)

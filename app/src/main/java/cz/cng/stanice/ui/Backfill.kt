@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
@@ -26,19 +25,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import cz.cng.stanice.data.AppData
-import cz.cng.stanice.data.HourMeter
 import cz.cng.stanice.data.Session
 import cz.cng.stanice.data.Weather
 import cz.cng.stanice.data.compute
 import cz.cng.stanice.duration
-import cz.cng.stanice.edit
 import cz.cng.stanice.fmt
 import cz.cng.stanice.num
 import cz.cng.stanice.parseTime
-import cz.cng.stanice.temp
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -62,11 +57,10 @@ fun BackfillScreen(data: AppData, defaultPerson: String?, onSave: (Session) -> U
     val he = h2.num()
     val gs = g1.num()
     val ge = g2.num()
-    val run = if (hs != null && he != null) HourMeter.toHours(he) - HourMeter.toHours(hs) else null
+    val run = if (hs != null && he != null) he - hs else null
     val problem = when {
         from == null -> "Zadejte začátek jako den.měsíc.rok hodina:minuta, třeba 27.9.2026 9:12."
         listOf(h1, h2, g1, g2).any { it.isNotBlank() && it.num() == null } -> "Některé číslo není platné."
-        listOfNotNull(hs, he).any { HourMeter.badMinutes(it) } -> "U motohodin musí být za tečkou minuty 00 až 59."
         (hs == null || he == null) && (gs == null || ge == null) -> "Vyplňte motohodiny nebo plynoměr, začátek i konec."
         run != null && run <= 0 -> "Motohodiny na konci musí být vyšší než na začátku."
         gs != null && ge != null && ge <= gs -> "Plynoměr na konci musí ukazovat víc než na začátku."

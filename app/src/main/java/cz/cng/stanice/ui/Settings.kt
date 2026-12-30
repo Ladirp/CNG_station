@@ -191,13 +191,13 @@ private fun PumpSection(data: AppData, local: LocalPrefs, act: SettingsActions) 
     FoldSection("Srovnání s pumpou", "${s.pumpName}: ${data.pumpPrice?.let { "${it.fmt(2)} Kč/kg k ${data.pumpPriceDate}" } ?: "bez ceny"}", Icons.Filled.Balance) {
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Čerpací stanice") }, singleLine = true)
         NumberField("Cena CNG dnes", price, { price = it }, unit = "Kč/kg", hint = "Uloží se do historie cen s dnešním datem.")
-        NumberField("Průměr ČR", avg, { avg = it }, unit = "Kč/kg", hint = "Naposledy zadáno ${s.pumpPriceDate}")
+        NumberField("Průměr ČR", avg, { avg = it }, unit = "Kč/kg", hint = "Naposledy zadáno ${s.averagePriceDate}")
         Button(
             {
                 val d = LocalDate.now()
                 price.num()?.takeIf { it != data.pumpPrice }?.let { act.savePumpPrice(PumpPrice(d.toString(), it, "ručně")) }
                 if (name.trim() != s.pumpName || avg.num() != s.averagePrice) {
-                    act.save(s.copy(pumpName = name.trim(), averagePrice = avg.num(), pumpPriceDate = "${d.dayOfMonth}. ${d.monthValue}. ${d.year}"))
+                    act.save(s.copy(pumpName = name.trim(), averagePrice = avg.num(), averagePriceDate = "${d.dayOfMonth}. ${d.monthValue}. ${d.year}"))
                 }
             },
             Modifier.fillMaxWidth(), enabled = ok(price, avg),
@@ -284,11 +284,6 @@ private fun CalibrationSection(data: AppData, save: (SharedSettings) -> Unit) {
         }
         Text(
             "Každé další kalibrační plnění výsledek zpřesní. Dlouhé plnění je přesnější než krátké.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        SwitchRow("Motohodiny ukazují minuty za tečkou", s.meterMinutes) { save(s.copy(meterMinutes = it)) }
-        Text(
-            if (s.meterMinutes) "16526,30 znamená 16526 hodin a 30 minut." else "16526,87 znamená 16526,87 hodiny, za tečkou jsou setiny hodiny. Tak to ukazuje váš kompresor.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         NumberField("Výkon podle katalogu", nominal, { nominal = it }, unit = "m³/h", hint = "Používá se jen do první kalibrace. Katalog MCH-10 uvádí 10, vaše stanice podle starších záznamů dává asi 9.")

@@ -176,9 +176,6 @@ data class Totals(
 ) {
     val runningCost get() = gasCost + electricityCost
     val fullCost get() = runningCost + stationCost
-    val gasPerKg get() = perKg(gasCost)
-    val electricityPerKg get() = perKg(electricityCost)
-    val stationPerKg get() = perKg(stationCost)
     val fullPerKg get() = perKg(fullCost)
     val runningSaving get() = pumpCost - runningCost
     val fullSaving get() = pumpCost - fullCost

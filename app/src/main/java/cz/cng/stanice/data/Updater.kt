@@ -33,8 +33,6 @@ fun parseRelease(text: String): Release? {
 }
 
 object Updater {
-    const val RELEASE_PAGE = "https://github.com/${BuildConfig.UPDATE_REPO}/releases/latest"
-
     /** Returns the newest release, or null when this phone already has it. */
     suspend fun check(): Release? = withContext(Dispatchers.IO) {
         val c = URL("https://api.github.com/repos/${BuildConfig.UPDATE_REPO}/releases/latest").openConnection() as HttpURLConnection

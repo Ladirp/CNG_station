@@ -76,7 +76,7 @@ fun AppData.serviceStatus(today: LocalDate = LocalDate.now()): List<ServiceStatu
     return settings.serviceItems.map { item ->
         val last = service.filter { !it.deleted && (it.itemId == item.id || it.itemId == item.coveredBy) }.maxByOrNull { it.at }
         if (last == null) return@map ServiceStatus(item, null, ServiceState.UNKNOWN, null, null, 2.0)
-        val hoursLeft = if (item.hours != null && meter != null) HourMeter.toHours(last.meter) + item.hours - HourMeter.toHours(meter) else null
+        val hoursLeft = if (item.hours != null && meter != null) last.meter + item.hours - meter else null
         val due = item.years?.let { Instant.ofEpochMilli(last.at).atZone(ZoneId.systemDefault()).toLocalDate().plusDays((it * 365.25).toLong()) }
         val daysLeft = due?.let { ChronoUnit.DAYS.between(today, it) }
         val state = when {

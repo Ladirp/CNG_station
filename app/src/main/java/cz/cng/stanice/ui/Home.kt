@@ -225,7 +225,7 @@ private fun CostCard(data: AppData, now: Long) {
                 }
             }
         }
-        Text("Cena u pumpy k ${data.pumpPriceDate ?: s.pumpPriceDate}, průměr ČR k ${s.pumpPriceDate}", color = soft, style = MaterialTheme.typography.bodySmall)
+        Text("Cena u pumpy k ${data.pumpPriceDate ?: s.averagePriceDate}, průměr ČR k ${s.averagePriceDate}", color = soft, style = MaterialTheme.typography.bodySmall)
     }
 }
 

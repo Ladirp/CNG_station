@@ -29,7 +29,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import cz.cng.stanice.data.HourMeter
 import cz.cng.stanice.data.MeterKind
 import cz.cng.stanice.dateTime
 import cz.cng.stanice.edit

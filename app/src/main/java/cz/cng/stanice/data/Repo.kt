@@ -43,7 +43,7 @@ class Repo private constructor(private val context: Context) {
     private val prefs = context.getSharedPreferences("local", Context.MODE_PRIVATE)
     val photoDir = File(context.filesDir, "photos").apply { mkdirs() }
 
-    private val _data = MutableStateFlow(load().also { HourMeter.minutes = it.settings.meterMinutes })
+    private val _data = MutableStateFlow(load())
     val data: StateFlow<AppData> = _data
 
     private val _local = MutableStateFlow(
@@ -83,7 +83,6 @@ class Repo private constructor(private val context: Context) {
         }
         if (file.exists()) file.copyTo(backup, overwrite = true)
         check(tmp.renameTo(file)) { "Data se nepodařilo uložit" }
-        HourMeter.minutes = new.settings.meterMinutes
         _data.value = new
         FillWidget.refresh(context, new)
     }

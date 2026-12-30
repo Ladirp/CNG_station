@@ -47,7 +47,6 @@ import cz.cng.stanice.data.compute
 import cz.cng.stanice.dateTime
 import cz.cng.stanice.celsius
 import cz.cng.stanice.duration
-import cz.cng.stanice.temp
 import cz.cng.stanice.edit
 import cz.cng.stanice.editTime
 import cz.cng.stanice.parseTime
