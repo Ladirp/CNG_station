@@ -77,7 +77,13 @@ class ScreensTest {
     @Test fun reportsDark() = shot("prehledy_tmavy", true) { ReportsScreen(data, {}, today = today) }
     @Test fun settings() = shot("nastaveni") { SettingsScreen(data, local, SettingsActions()) }
     @Test fun settingsDark() = shot("nastaveni_tmavy", true) { SettingsScreen(AppData(), LocalPrefs("alda"), SettingsActions()) }
-    @Test fun startDark() = shot("zacatek_tmavy", true) { FillScreen(repo, data, null, "alda", {}, {}) }
+    @Test fun startDark() {
+        shot("zacatek_tmavy", true) { FillScreen(repo, data, null, "alda", {}, {}) }
+        // The suggested hour meter has to be confirmed; the gas meter appears only for a calibration.
+        rule.onNodeWithText("Souhlasí s displejem").assertIsDisplayed()
+        rule.onNodeWithText("Kalibrační měření").assertIsDisplayed()
+        rule.onNodeWithText("Plynoměr na začátku").assertDoesNotExist()
+    }
     @Test fun welcomeDark() = shot("uvitani_tmavy", true) { WelcomeScreen(AppData().settings.people, false, {}, { _, _ -> }, {}) }
     @Test fun join() = shot("pripojeni") { JoinScreen("", {}, {}, {}) }
     @Test fun calibrationChart() = shot("kalibrace_graf", true) {

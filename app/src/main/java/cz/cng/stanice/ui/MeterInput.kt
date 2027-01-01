@@ -42,12 +42,16 @@ class MeterState(val kind: MeterKind, val slot: String, val title: String, initi
     var text by mutableStateOf(initial)
     val prefilled get() = wasPrefilled && shot == null && text == initialText
 
+    /** The user checked the suggested value on the compressor. Typing or a photo counts as checked too. */
+    var confirmed by mutableStateOf(false)
+
     /** New data arrived from the other phone: replace the suggestion unless the user already changed it. */
     fun suggest(value: String) {
         if (value.isEmpty() || shot != null || (text.isNotEmpty() && text != initialText)) return
         initialText = value
         text = value
         wasPrefilled = true
+        confirmed = false
     }
     var shot by mutableStateOf<Shot?>(null)
     var candidates by mutableStateOf<List<Double>>(emptyList())
@@ -80,12 +84,19 @@ fun MeterInput(state: MeterState, last: Double?, onPhoto: () -> Unit) {
             "Stav", state.text, { state.text = it }, unit = state.kind.unit,
             hint = when {
                 state.failed -> "Číslice se nepodařilo přečíst, opište je prosím ručně."
-                state.prefilled -> "Předvyplněno z konce posledního plnění. Když souhlasí s displejem, nechte to tak, jinak opravte nebo vyfoťte."
+                state.prefilled -> "Předvyplněno z konce posledního plnění. Zkontrolujte na kompresoru a potvrďte, nebo opravte či vyfoťte."
                 state.shot != null && !state.reading -> "Vyfoceno ${state.shot!!.takenAt.dateTime()}. Zkontrolujte, že číslo souhlasí s fotkou."
                 last != null -> "Poslední známý stav: ${last.fmt(3, 0)} ${state.kind.unit}"
                 else -> null
             },
         )
+        if (state.prefilled) {
+            if (state.confirmed) {
+                Text("Potvrzeno, souhlasí s displejem.", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+            } else {
+                FilledTonalButton({ state.confirmed = true }, Modifier.fillMaxWidth()) { Text("Souhlasí s displejem") }
+            }
+        }
         if (state.candidates.size > 1) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Nebo:", Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.bodyMedium)

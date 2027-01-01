@@ -5,12 +5,13 @@ Android aplikace pro záznam a vyhodnocení tankování CNG z domácí plnicí s
 **Stažení:** https://github.com/Ladirp/CNG_station/releases/latest
 
 ## Stav
-ver.0.13: úklid kódu, čeká na vyzkoušení v telefonu a první kalibraci.
+ver.0.14: plynoměr jen u kalibračního měření, potvrzení motohodin, čeká na vyzkoušení v telefonu a první kalibraci.
 
 ## Jak se počítá
 - Motohodiny: displej ukazuje setiny hodiny (16526.87 h). Verze 0.8 až 0.10 je mylně četly jako hodiny:minuty; ukládalo se ale vždy číslo přesně z displeje, takže stačilo opravit výpočet a záznamy zůstaly beze změny. Režim minut byl ve ver.0.13 odstraněn, starší pole `meterMinutes` v zálohách se ignoruje.
 - Teplota se nezadává ručně: při ukončení plnění a při startu aplikace se doplní z Open-Meteo pro obec z nastavení, za dobu od startu po vypnutí podle motohodin (`Session.runSpan`). Při změně časů se stáhne znovu.
-- Počáteční stavy měřičů se předvyplní z konce posledního plnění kohokoli: před začátkem plnění se nejdřív stáhne stav z GitHubu (`Repo.syncNow`). Nesedí-li motohodiny s posledním koncem, aplikace upozorní (chybí zápis, nebo plnil někdo jiný).
+- Běžné plnění se zadává jen motohodinami. Plynoměr (hýbe se i kvůli kotli) se zadává jen po zapnutí „Kalibrační měření“, na začátku i na konci, prázdný a povinný. Zápis staršího plnění a oprava hodnot plynoměr dál nabízejí.
+- Počáteční motohodiny se předvyplní z konce posledního plnění kohokoli a je potřeba je potvrdit tlačítkem (přepsání nebo fotka platí jako potvrzení): před začátkem plnění se nejdřív stáhne stav z GitHubu (`Repo.syncNow`). Nesedí-li motohodiny s posledním koncem, aplikace upozorní (chybí zápis, nebo plnil někdo jiný).
 - Každé uložení hned odešle data na GitHub (WorkManager, `ExistingWorkPolicy.REPLACE`, bez signálu se zkouší znovu).
 - m³ = plynoměr (kalibrační plnění), jinak motohodiny × výkon z kalibrace; do první kalibrace odhad z katalogu.
 - Výkon z kalibrace = součet m³ / součet motohodin všech kalibračních plnění.
@@ -79,3 +80,4 @@ ML Kit v telefonu: živý obraz i fotka, čtyři úpravy kontrastu, kontrola pod
 - 2026-12-30: ver.0.11, motohodiny zpět na setiny hodiny, teplota jen automaticky (i zpětně pro starší plnění), počáteční stav předvyplněný z posledního plnění.
 - 2026-12-30: ver.0.12, před plněním stažení stavu z GitHubu, upozornění na nesedící motohodiny, odeslání hned po uložení.
 - 2026-12-30: ver.0.13, úklid kódu: odstraněn režim motohodin v minutách, zbytky ručního zadávání teploty, nepoužívané funkce a importy. Data a zálohy se čtou beze změny.
+- 2027-01-01: ver.0.14, plynoměr jen u kalibračního měření, potvrzení předvyplněných motohodin. Plnění od ver.0.11 prověřena, žádné nemá jako začátek plynoměru starou předvyplněnou hodnotu.

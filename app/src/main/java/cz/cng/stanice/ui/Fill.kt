@@ -87,9 +87,10 @@ fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: Stri
     val ending = session != null
     val end = if (ending) "End" else "Start"
     val word = if (ending) "na konci" else "na začátku"
-    // At the start the meters still show what they showed at the end of the last refuelling.
+    // The hour meter still shows what it showed at the end of the last refuelling. The gas meter does not:
+    // the boiler and the stove keep it moving, so it is always read fresh.
     val hours = remember { MeterState(MeterKind.HOURS, "hours$end", "Motohodiny $word", if (ending) "" else data.lastHours.edit(), prefilled = !ending && data.lastHours != null) }
-    val gas = remember { MeterState(MeterKind.GAS, "gas$end", "Plynoměr $word (nepovinné)", if (ending) "" else data.lastGas.edit(), prefilled = !ending && data.lastGas != null) }
+    val gas = remember { MeterState(MeterKind.GAS, "gas$end", "Plynoměr $word") }
     var person by remember {
         mutableStateOf(data.settings.people.find { it.id == (session?.personId ?: defaultPerson) } ?: data.settings.people.first())
     }
@@ -113,9 +114,8 @@ fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: Stri
         LaunchedEffect(Unit) {
             syncInfo = repo.syncNow()?.let { "Nepodařilo se ověřit na GitHubu ($it)." } ?: "Stav ověřen na GitHubu."
         }
-        LaunchedEffect(data.lastHours, data.lastGas) {
+        LaunchedEffect(data.lastHours) {
             hours.suggest(data.lastHours.edit())
-            gas.suggest(data.lastGas.edit())
         }
     }
     val lastHours = if (ending) session!!.hoursStart ?: data.lastHours else data.lastHours
@@ -158,17 +158,20 @@ fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: Stri
     }
 
     BackHandler(onBack = onBack)
+    // The gas meter is read only for a calibration: the boiler moves it too, so in ordinary refuelling it says nothing.
+    // A refuelling started in an older version may have the gas meter only; it has to be possible to end it.
+    val needGas = if (ending) session!!.gasStart != null else calibration
+    val needHours = if (ending) session!!.hoursStart != null else true
     val problem = when {
         hours.text.isNotBlank() && hours.value == null -> "Motohodiny nejsou platné číslo."
-        gas.text.isNotBlank() && gas.value == null -> "Stav plynoměru není platné číslo."
-        hours.value == null && gas.value == null -> "Zadejte motohodiny nebo stav plynoměru."
+        needGas && gas.text.isNotBlank() && gas.value == null -> "Stav plynoměru není platné číslo."
+        needHours && hours.value == null -> "Zadejte motohodiny."
+        hours.prefilled && !hours.confirmed -> "Zkontrolujte motohodiny na kompresoru a potvrďte, že souhlasí."
+        needGas && gas.value == null -> "Zadejte stav plynoměru."
         ending && hours.value != null && session!!.hoursStart != null && hours.value!! <= session.hoursStart ->
             "Motohodiny musí být vyšší než na začátku (${session.hoursStart.fmt(2, 0)})."
-        ending && gas.value != null && session!!.gasStart != null && gas.value!! <= session.gasStart ->
+        ending && needGas && gas.value!! <= session!!.gasStart!! ->
             "Plynoměr musí ukazovat víc než na začátku (${session.gasStart.fmt(3, 0)})."
-        ending && !(hours.value != null && session!!.hoursStart != null) && !(gas.value != null && session!!.gasStart != null) ->
-            "Vyplňte stejný měřič jako na začátku."
-        calibration && (gas.value == null || hours.value == null) -> "Kalibrace potřebuje motohodiny i plynoměr."
         else -> null
     }
     Scaffold(topBar = { BackBar(if (ending) "Ukončit plnění" else "Začít plnění", onBack) }) { pad ->
@@ -191,21 +194,21 @@ fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: Stri
                     warning = true,
                 )
             }
-            MeterInput(gas, lastGas) { camera = gas }
-            if (!ending || session!!.gasStart != null) {
+            if (!ending) {
                 Section {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(calibration, { calibration = it })
                         Column {
-                            Text("Kalibrační plnění")
+                            Text("Kalibrační měření")
                             Text(
-                                "Jen když během plnění neběží kotel ani jiný spotřebič na plyn. Z plynoměru se pak určí výkon kompresoru.",
+                                "Zapněte jen, když během plnění neběží kotel ani jiný spotřebič na plyn. Vyfotíte i plynoměr a z něj se určí výkon kompresoru.",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
                 }
             }
+            if (needGas) MeterInput(gas, null) { camera = gas }
             if (ending) {
                 Section("Doplňky (nepovinné)") {
                     Text(
@@ -250,10 +253,10 @@ fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: Stri
                         val stop = (times.maxOrNull() ?: now).takeIf { it > (session?.startedAt ?: 0) } ?: now
                         repo.save(
                             if (session == null) {
-                                Session(id, person.id, vehicle.id, start, hoursStart = hours.value, gasStart = gas.value, calibration = calibration, photos = photos)
+                                Session(id, person.id, vehicle.id, start, hoursStart = hours.value, gasStart = if (needGas) gas.value else null, calibration = calibration, photos = photos)
                             } else {
                                 session.copy(
-                                    endedAt = stop, readAtStop = atStop, hoursEnd = hours.value, gasEnd = gas.value, calibration = calibration,
+                                    endedAt = stop, readAtStop = atStop, hoursEnd = hours.value, gasEnd = if (needGas) gas.value else null, calibration = calibration,
                                     odometerKm = odometer.toIntOrNull(), temperature = temperature, temperatureSpan = null, note = note.trim(), photos = session.photos + photos,
                                     pricePerM3 = data.settings.pricePerM3, electricityPrice = data.settings.electricityPrice,
                                     electricityPriceLow = data.settings.electricityPriceLow, lowHours = data.settings.lowHours,
