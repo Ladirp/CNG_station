@@ -50,6 +50,7 @@ import cz.cng.stanice.data.Repo
 import cz.cng.stanice.data.Session
 import cz.cng.stanice.data.Vehicle
 import cz.cng.stanice.data.Weather
+import cz.cng.stanice.data.toDate
 import cz.cng.stanice.duration
 import cz.cng.stanice.celsius
 import cz.cng.stanice.data.pumpPrice
@@ -258,7 +259,7 @@ fun FillScreen(repo: Repo, data: AppData, session: Session?, defaultPerson: Stri
                                 session.copy(
                                     endedAt = stop, readAtStop = atStop, hoursEnd = hours.value, gasEnd = if (needGas) gas.value else null, calibration = calibration,
                                     odometerKm = odometer.toIntOrNull(), temperature = temperature, temperatureSpan = null, note = note.trim(), photos = session.photos + photos,
-                                    pricePerM3 = data.settings.pricePerM3, electricityPrice = data.settings.electricityPrice,
+                                    pricePerM3 = data.settings.pricePerM3At(session.startedAt.toDate().toString()), electricityPrice = data.settings.electricityPrice,
                                     electricityPriceLow = data.settings.electricityPriceLow, lowHours = data.settings.lowHours,
                                     pumpPrice = data.pumpPrice,
                                 )

@@ -6,6 +6,10 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 
+/** A price valid from [from] (yyyy-MM-dd) until the next one. */
+@Serializable
+data class PricePeriod(val from: String, val price: Double, val low: Double? = null)
+
 @Serializable
 data class Person(val id: String, val name: String, val defaultVehicleId: String? = null, val guest: Boolean = false)
 
@@ -52,6 +56,10 @@ data class SharedSettings(
     /** Saved against the pump before this app was used. */
     val savedBefore: Double? = null,
     val serviceItems: List<ServiceItem> = DEFAULT_SERVICE,
+    /** Gas prices by the date they apply from, in the unit of [priceMode]. Empty: [price] applies always. */
+    val gasPrices: List<PricePeriod> = emptyList(),
+    /** Electricity by date: [PricePeriod.price] is the high tariff, [PricePeriod.low] the low one. */
+    val electricityPrices: List<PricePeriod> = emptyList(),
     val pumpName: String = "MOL Mohelnice",
     val pumpPrice: Double? = 48.90,
     val averagePrice: Double? = 49.74,
@@ -60,8 +68,21 @@ data class SharedSettings(
     /** MapaPump station chosen for automatic prices. */
     val pumpStationId: Int? = null,
 ) {
-    val pricePerM3: Double?
-        get() = price?.let { if (priceMode == PriceMode.PER_M3) it else it * kwhPerM3 }
+    /** High and low electricity tariff valid on [date]; without periods the single setting applies. */
+    fun electricityAt(date: String): Pair<Double?, Double?> {
+        val p = electricityPrices.filter { it.from <= date }.maxByOrNull { it.from } ?: electricityPrices.minByOrNull { it.from }
+        return if (p != null) p.price to p.low else electricityPrice to electricityPriceLow
+    }
+
+    /** Price per m³ today. */
+    val pricePerM3: Double? get() = pricePerM3At(java.time.LocalDate.now().toString())
+
+    /** Price per m³ valid on [date] (yyyy-MM-dd): the newest period that started by then, otherwise [price]. */
+    fun pricePerM3At(date: String): Double? {
+        // Before the first period the oldest known period is the best guess.
+        val p = gasPrices.filter { it.from <= date }.maxByOrNull { it.from }?.price ?: gasPrices.minByOrNull { it.from }?.price ?: price
+        return p?.let { if (priceMode == PriceMode.PER_M3) it else it * kwhPerM3 }
+    }
 
     /** Purchase price and service per kilogram, null until the price and yearly amount are known. */
     val stationCostPerKg: Double?

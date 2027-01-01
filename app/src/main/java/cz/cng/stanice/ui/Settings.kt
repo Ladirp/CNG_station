@@ -43,6 +43,9 @@ import cz.cng.stanice.data.PumpStation
 import cz.cng.stanice.data.pumpPrice
 import cz.cng.stanice.data.pumpPriceDate
 import cz.cng.stanice.data.PriceMode
+import cz.cng.stanice.data.PricePeriod
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
 import cz.cng.stanice.data.Weather
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -121,6 +124,13 @@ private fun PriceSection(s: SharedSettings, save: (SharedSettings) -> Unit) {
     val low = parseLowHours(hours)
     val summary = if (s.price == null || s.electricityPrice == null) "Chybí cena plynu nebo elektřiny"
     else "Plyn ${s.price.fmt(2, 0)} ${if (s.priceMode == PriceMode.PER_KWH) "Kč/kWh" else "Kč/m³"} · elektřina ${s.electricityPrice.fmt(2, 0)}${s.electricityPriceLow?.let { " / " + it.fmt(2, 0) } ?: ""} Kč/kWh"
+    var elFrom by remember(s) { mutableStateOf("") }
+    var elHigh by remember(s) { mutableStateOf("") }
+    var elLowP by remember(s) { mutableStateOf("") }
+    val elDate = elFrom.trim().let { runCatching { java.time.LocalDate.parse(it, java.time.format.DateTimeFormatter.ofPattern("d.M.yyyy")) }.getOrNull() }
+    var periodFrom by remember(s) { mutableStateOf("") }
+    var periodPrice by remember(s) { mutableStateOf("") }
+    val periodDate = periodFrom.trim().let { runCatching { java.time.LocalDate.parse(it, java.time.format.DateTimeFormatter.ofPattern("d.M.yyyy")) }.getOrNull() }
     FoldSection("Ceny od dodavatele", summary, Icons.Filled.Payments, open = s.price == null) {
         Choice(PriceMode.entries, mode, { if (it == PriceMode.PER_KWH) "Plyn v Kč/kWh" else "Plyn v Kč/m³" }) { mode = it }
         NumberField("Cena plynu", gas, { gas = it }, unit = if (mode == PriceMode.PER_KWH) "Kč/kWh" else "Kč/m³",
@@ -138,6 +148,49 @@ private fun PriceSection(s: SharedSettings, save: (SharedSettings) -> Unit) {
             "Nová cena platí pro další tankování. Starší záznamy si nechají cenu, za kterou vznikly.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Text("Změny ceny plynu", style = MaterialTheme.typography.titleSmall)
+        Text(
+            "Když se cena změnila, zadejte novou s datem, od kterého platí. Každé plnění se pak počítá cenou platnou v den plnění, i zpětně zapsané.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        s.gasPrices.sortedBy { it.from }.forEach { p ->
+            val d = java.time.LocalDate.parse(p.from)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("od ${d.dayOfMonth}. ${d.monthValue}. ${d.year}", Modifier.weight(1f))
+                Text("${p.price.fmt(3, 0)} ${if (s.priceMode == PriceMode.PER_KWH) "Kč/kWh" else "Kč/m³"}")
+                TextButton({ save(s.copy(gasPrices = s.gasPrices - p)) }) { Text("Smazat") }
+            }
+        }
+        OutlinedTextField(periodFrom, { periodFrom = it }, Modifier.fillMaxWidth(), label = { Text("Platí od") }, singleLine = true,
+            isError = periodFrom.isNotBlank() && periodDate == null, supportingText = { Text("Například 9.10.2026") })
+        NumberField("Cena od tohoto dne", periodPrice, { periodPrice = it }, unit = if (mode == PriceMode.PER_KWH) "Kč/kWh" else "Kč/m³")
+        OutlinedButton(
+            {
+                val from = periodDate!!.toString()
+                save(s.copy(gasPrices = s.gasPrices.filter { it.from != from } + PricePeriod(from, periodPrice.num()!!)))
+            },
+            Modifier.fillMaxWidth(), enabled = periodDate != null && periodPrice.num() != null,
+        ) { Text("Přidat změnu ceny") }
+        Text("Změny ceny elektřiny", style = MaterialTheme.typography.titleSmall)
+        s.electricityPrices.sortedBy { it.from }.forEach { p ->
+            val d = java.time.LocalDate.parse(p.from)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("od ${d.dayOfMonth}. ${d.monthValue}. ${d.year}", Modifier.weight(1f))
+                Text("${p.price.fmt(2, 0)}${p.low?.let { " / " + it.fmt(2, 0) } ?: ""} Kč/kWh")
+                TextButton({ save(s.copy(electricityPrices = s.electricityPrices - p)) }) { Text("Smazat") }
+            }
+        }
+        OutlinedTextField(elFrom, { elFrom = it }, Modifier.fillMaxWidth(), label = { Text("Platí od") }, singleLine = true,
+            isError = elFrom.isNotBlank() && elDate == null, supportingText = { Text("Například 1.5.2027") })
+        NumberField("Vysoký tarif od tohoto dne", elHigh, { elHigh = it }, unit = "Kč/kWh")
+        NumberField("Nízký tarif od tohoto dne", elLowP, { elLowP = it }, unit = "Kč/kWh", hint = "Prázdné, pokud je jen jedna cena.")
+        OutlinedButton(
+            {
+                val from = elDate!!.toString()
+                save(s.copy(electricityPrices = s.electricityPrices.filter { it.from != from } + PricePeriod(from, elHigh.num()!!, elLowP.num())))
+            },
+            Modifier.fillMaxWidth(), enabled = elDate != null && elHigh.num() != null && ok(elLowP),
+        ) { Text("Přidat změnu ceny elektřiny") }
         Button(
             { save(s.copy(priceMode = mode, price = gas.num(), kwhPerM3 = heat.num()?.takeIf { it > 0 } ?: s.kwhPerM3, electricityPrice = el.num(), electricityPriceLow = elLow.num(), lowHours = low!!)) },
             Modifier.fillMaxWidth(), enabled = ok(gas, heat, el, elLow) && low != null,

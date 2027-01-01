@@ -94,15 +94,19 @@ fun compute(s: Session, settings: SharedSettings, calibration: Calibration?): Re
     val kwh = runHours * settings.motorKw
     // The compressor stops by itself when the tank is full, so it runs from the start only as long as its hour meter says.
     val runEnd = (s.startedAt + (runClock * 3_600_000).toLong()).let { if (s.endedAt != null && s.endedAt > s.startedAt) minOf(it, s.endedAt) else it }
-    val high = s.electricityPrice ?: settings.electricityPrice
-    val low = if (s.electricityPrice != null) s.electricityPriceLow else settings.electricityPriceLow
+    val (high, low) = when {
+        settings.electricityPrices.isNotEmpty() -> settings.electricityAt(s.startedAt.toDate().toString())
+        s.electricityPrice != null -> s.electricityPrice to s.electricityPriceLow
+        else -> settings.electricityPrice to settings.electricityPriceLow
+    }
     val share = if (low == null) 0.0 else (s.lowHours ?: settings.lowHours).lowShare(s.startedAt, runEnd)
     return Result(
         m3 = m3,
         kg = kg,
         method = method,
         kwh = kwh,
-        gasCost = (s.pricePerM3 ?: settings.pricePerM3)?.let { it * m3 },
+        // Known price periods beat the price remembered when the refuelling was saved: it may have been written in later.
+        gasCost = (if (settings.gasPrices.isNotEmpty()) settings.pricePerM3At(s.startedAt.toDate().toString()) else s.pricePerM3 ?: settings.pricePerM3)?.let { it * m3 },
         electricityCost = high?.let { kwh * (it * (1 - share) + (low ?: it) * share) },
         lowShare = share,
         stationCost = settings.stationCostPerKg?.let { it * kg },

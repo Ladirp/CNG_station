@@ -311,6 +311,27 @@ class LogicTest {
         assertEquals(3, old.version)
     }
 
+    @Test fun pricesFollowTheRefuellingDate() {
+        val s = set.copy(
+            price = 9.0, kwhPerM3 = 10.0,
+            gasPrices = listOf(PricePeriod("2026-01-01", 2.0), PricePeriod("2026-10-09", 1.0)),
+            electricityPrices = listOf(PricePeriod("2026-01-01", 6.0, 3.0), PricePeriod("2027-05-01", 8.0, 4.0)),
+        )
+        assertEquals(20.0, s.pricePerM3At("2026-10-08")!!, 1e-9)
+        assertEquals(10.0, s.pricePerM3At("2026-10-09")!!, 1e-9)
+        assertEquals("before the first period the oldest one applies", 20.0, s.pricePerM3At("2025-06-01")!!, 1e-9)
+        assertEquals(6.0 to 3.0, s.electricityAt("2027-04-30"))
+        assertEquals(8.0 to 4.0, s.electricityAt("2027-05-01"))
+        // A refuelling saved with an old price is counted with the price of its day.
+        val cal = Calibration(10.0, 1, 1.0)
+        val before = Session("a", "alda", "caddy", at(8, 16, 0), at(8, 17, 0), hoursStart = 1.0, hoursEnd = 2.0, pricePerM3 = 99.0)
+        val oct = before.copy(startedAt = LocalDate.of(2026, 10, 8).atTime(16, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+        assertEquals(10 * 20.0, compute(oct, s, cal)!!.gasCost!!, 1e-9)
+        assertEquals(10 * 10.0, compute(oct.copy(startedAt = oct.startedAt + 86_400_000), s, cal)!!.gasCost!!, 1e-9)
+        // Without periods nothing changes: the saved price applies.
+        assertEquals(10 * 99.0, compute(before, set.copy(price = 9.0), cal)!!.gasCost!!, 1e-9)
+    }
+
     @Test fun releaseIsParsed() {
         val r = parseRelease("""{"body":"CNG stanice v1.7\n\nOprava\n\nversionCode: 107\nversionName: 1.7\n","assets":[{"name":"CNG_stanice.apk","browser_download_url":"https://x/a.apk"}]}""")!!
         assertEquals(Release(107, "1.7", "Oprava", "https://x/a.apk"), r)
