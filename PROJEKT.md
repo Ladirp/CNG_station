@@ -5,7 +5,7 @@ Android aplikace pro záznam a vyhodnocení tankování CNG z domácí plnicí s
 **Stažení:** https://github.com/Ladirp/CNG_station/releases/latest
 
 ## Stav
-ver.0.15: ceny plynu a elektřiny s datem platnosti, čeká na vyzkoušení v telefonu a první kalibraci.
+ver.0.16: oprava ztráty cen s datem při synchronizaci, čeká na vyzkoušení v telefonu a první kalibraci.
 
 ## Jak se počítá
 - Motohodiny: displej ukazuje setiny hodiny (16526.87 h). Verze 0.8 až 0.10 je mylně četly jako hodiny:minuty; ukládalo se ale vždy číslo přesně z displeje, takže stačilo opravit výpočet a záznamy zůstaly beze změny. Režim minut byl ve ver.0.13 odstraněn, starší pole `meterMinutes` v zálohách se ignoruje.
@@ -39,7 +39,7 @@ Toto úložiště je veřejné, data z tankování sem nepatří (`data-zaloha` 
 Úspora = cena u pumpy − plyn − elektřina (bez hostů) + ušetřeno dříve − zapsané náklady servisu. Odhad data zaplacení: do 60 dní a 5 plnění podle ročního množství z nastavení, pak ze skutečnosti.
 
 ## Synchronizace nastavení
-Nastavení se mezi telefony slučuje po jednotlivých položkách (`mergeSettings`, mapa `changed` s časem úmyslné změny). Položka, kterou nikdo nezměnil, se vezme z telefonu, kde je vyplněná, takže prázdný telefon nepřepíše ceny z druhého. Lidé a auta se jen sčítají.
+Nastavení se mezi telefony slučuje po jednotlivých položkách (`mergeSettings`, mapa `changed` s časem úmyslné změny). Položka, kterou nikdo nezměnil, se vezme z telefonu, kde je vyplněná, takže prázdný telefon nepřepíše ceny z druhého. Při shodném čase změny prázdná hodnota (null, prázdný seznam) nikdy nevyhraje nad vyplněnou: starší verze aplikace neznámé pole zahodí, ale čas jeho změny v mapě `changed` nechá (tak 1. 1. 2027 zmizely ceny s datem). Lidé a auta se jen sčítají.
 
 ## Cena u pumpy
 Historie cen je v `AppData.pumpHistory` (jedna cena za den, sdílí se zálohou). Aktuální cena = poslední záznam. Automaticky z oficiálního REST API MapaPump.cz (`/stations/search`, `/stations/{id}/prices`): potřebuje osobní klíč uživatele (zdarma 100 dotazů měsíčně, nesdílet), aplikace se ptá nejvýš jednou za 20 hodin. Tvar odpovědi API není zdokumentovaný, čtení je tolerantní a bez skutečného klíče neověřené. Čtení HTML (mbenzin, mapapump) provozovatelé nechtějí, proto se nepoužívá.
@@ -83,3 +83,4 @@ ML Kit v telefonu: živý obraz i fotka, čtyři úpravy kontrastu, kontrola pod
 - 2026-12-30: ver.0.13, úklid kódu: odstraněn režim motohodin v minutách, zbytky ručního zadávání teploty, nepoužívané funkce a importy. Data a zálohy se čtou beze změny.
 - 2027-01-01: ver.0.14, plynoměr jen u kalibračního měření, potvrzení předvyplněných motohodin. Plnění od ver.0.11 prověřena, žádné nemá jako začátek plynoměru starou předvyplněnou hodnotu.
 - 2027-01-01: ver.0.15, ceny plynu a elektřiny s datem platnosti.
+- 2027-01-01: ver.0.16, ceny s datem zmizely ze zálohy (telefon se starší verzí je zahodil a ver.0.15 při shodném čase dala přednost prázdnému seznamu). Opraveno slučování, ceny v záloze obnoveny s novým časem změny.

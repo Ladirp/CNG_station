@@ -218,7 +218,9 @@ fun mergeSettings(a: SharedSettings, b: SharedSettings): SharedSettings {
         when {
             to > tn -> o
             tn > to -> n
-            n is JsonNull && o !is JsonNull -> o
+            // Same time: a phone with an older version may have dropped a setting it does not know while keeping
+            // its time, so an empty value must never beat a filled one.
+            n.isEmptyValue() && !o.isEmptyValue() -> o
             else -> n
         }
     }
@@ -233,6 +235,9 @@ fun mergeSettings(a: SharedSettings, b: SharedSettings): SharedSettings {
         vehicles = newerS.vehicles + olderS.vehicles.filter { v -> newerS.vehicles.none { it.id == v.id } },
     )
 }
+
+private fun kotlinx.serialization.json.JsonElement.isEmptyValue() =
+    this is JsonNull || (this is kotlinx.serialization.json.JsonArray && isEmpty()) || (this is JsonObject && isEmpty())
 
 /** Marks the settings that differ from [before] as changed now. */
 fun SharedSettings.changedSince(before: SharedSettings, now: Long): SharedSettings {

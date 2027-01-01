@@ -8,6 +8,8 @@ import okio.Buffer
 import cz.cng.stanice.data.*
 import cz.cng.stanice.ui.betterCars
 import org.junit.Assert.*
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneId
@@ -330,6 +332,22 @@ class LogicTest {
         assertEquals(10 * 10.0, compute(oct.copy(startedAt = oct.startedAt + 86_400_000), s, cal)!!.gasCost!!, 1e-9)
         // Without periods nothing changes: the saved price applies.
         assertEquals(10 * 99.0, compute(before, set.copy(price = 9.0), cal)!!.gasCost!!, 1e-9)
+    }
+
+    @Test fun anOldPhoneDoesNotWipeDatedPrices() {
+        val periods = listOf(PricePeriod("2026-01-01", 2.0), PricePeriod("2026-10-09", 1.5))
+        val backup = SharedSettings().copy(gasPrices = periods).changedSince(SharedSettings(), 100)
+        // What a phone with ver.0.14 writes: it does not know the field, but keeps its time of change.
+        val old = json.encodeToJsonElement(SharedSettings.serializer(), backup).jsonObject.let { JsonObject(it - "gasPrices") }
+        val fromOldPhone = json.decodeFromJsonElement(SharedSettings.serializer(), old)
+        assertTrue(fromOldPhone.gasPrices.isEmpty())
+        assertEquals(100L, fromOldPhone.changed["gasPrices"])
+        // The phone that still has them, and one that lost them: the filled list wins both ways.
+        assertEquals(periods, mergeSettings(fromOldPhone, backup).gasPrices)
+        assertEquals(periods, mergeSettings(backup, fromOldPhone).gasPrices)
+        // Deleting on purpose later still works.
+        val cleared = backup.copy(gasPrices = emptyList()).changedSince(backup, 200)
+        assertTrue(mergeSettings(cleared, backup).gasPrices.isEmpty())
     }
 
     @Test fun releaseIsParsed() {
